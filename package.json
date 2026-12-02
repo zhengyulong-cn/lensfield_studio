@@ -1,0 +1,24 @@
+{
+  "name": "lensfield_studio",
+  "version": "1.0.0",
+  "description": "透镜工作台",
+  "private": true,
+  "keywords": [],
+  "author": "zhengyulong",
+  "license": "ISC",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=11.0.0"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "^11.20.0",
+      "onFail": "download"
+    }
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @lensfield_studio/web run dev",
+    "dev:server": "uv run --directory packages/lensfield_studio_server fastapi dev"
+  }
+}

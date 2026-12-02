@@ -1,0 +1,39 @@
+import logging
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+from fastapi import FastAPI
+from app.config import get_settings
+from app.middlewares.exceptions import register_exception_handlers
+from app.middlewares.infrastructure import infrastructure_lifespan
+from app.middlewares.logging_config import configure_logging
+from app.services.data_provider import DataProvider
+from app.routers.router import router as api_router
+from starlette.concurrency import run_in_threadpool
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    logger.info("Starting application")
+    async with infrastructure_lifespan(app):
+        app.state.data_provider = DataProvider()
+        try:
+            yield
+        finally:
+            await run_in_threadpool(app.state.data_provider.close)
+            logger.info("Stopping application")
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    app = FastAPI(title=settings.app_name, lifespan=lifespan)
+    register_exception_handlers(app)
+    app.include_router(api_router)
+
+    @app.get("/health", tags=["health"])
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    return app

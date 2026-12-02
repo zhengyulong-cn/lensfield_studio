@@ -1,0 +1,9 @@
+[project]
+name = "lensfield-studio-server"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi[standard]>=0.165.0",
+    "pydantic-settings>=2.0",
+    "tqsdk>=3.10.6",
+]
