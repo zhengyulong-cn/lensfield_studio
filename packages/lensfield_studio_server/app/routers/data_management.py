@@ -38,6 +38,7 @@ async def sync_klines(body: SyncRequest, request: Request, session: Annotated[As
     completed = [row for row in rows if row.start_time is not None and row.date_time <= cutoff]
     count = await save_klines(session, body.symbol, completed)
     await session.commit()
+    await request.app.state.realtime.synchronized(body.symbol)
     return {"symbol": body.symbol, "interval_seconds": 300, "processed": count}
 
 

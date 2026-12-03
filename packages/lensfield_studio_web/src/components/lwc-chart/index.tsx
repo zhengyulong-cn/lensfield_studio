@@ -29,6 +29,7 @@ export default function KlineChart({ data, className = '' }: KlineChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
+  const fittedRef = useRef(false)
 
   useEffect(() => {
     const container = containerRef.current
@@ -77,7 +78,10 @@ export default function KlineChart({ data, className = '' }: KlineChartProps) {
 
   useEffect(() => {
     seriesRef.current?.setData(data)
-    if (data.length) chartRef.current?.timeScale().fitContent()
+    if (data.length && !fittedRef.current) {
+      chartRef.current?.timeScale().fitContent()
+      fittedRef.current = true
+    }
   }, [data])
 
   return (

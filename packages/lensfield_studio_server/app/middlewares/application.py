@@ -8,6 +8,7 @@ from app.middlewares.infrastructure import infrastructure_lifespan
 from app.middlewares.logging_config import configure_logging
 from app.services.data_provider import DataProvider
 from app.routers.router import router as api_router
+from app.services.realtime import RealtimeService
 from starlette.concurrency import run_in_threadpool
 
 logger = logging.getLogger(__name__)
@@ -18,9 +19,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("Starting application")
     async with infrastructure_lifespan(app):
         app.state.data_provider = DataProvider()
+        app.state.realtime = RealtimeService(app.state.mysql_session_factory, app.state.redis)
         try:
+            await app.state.realtime.start()
             yield
         finally:
+            await app.state.realtime.close()
             await run_in_threadpool(app.state.data_provider.close)
             logger.info("Stopping application")
 

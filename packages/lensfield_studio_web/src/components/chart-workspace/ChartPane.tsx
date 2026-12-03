@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import type { UTCTimestamp } from 'lightweight-charts'
 import KlineChart from '../lwc-chart'
 import type { KlineChartData } from '../lwc-chart'
@@ -41,10 +42,46 @@ async function fetchKlines(
 type Props = { symbol: string; interval: number }
 
 export default function ChartPane({ symbol, interval }: Props) {
+  const [live, setLive] = useState<KlineChartData | null>(null)
+  const [status, setStatus] = useState('连接中')
+  const [price, setPrice] = useState<number | null>(null)
   const query = useQuery({
     queryKey: ['klines', symbol, interval, 200],
     queryFn: ({ signal }) => fetchKlines(symbol, interval, signal),
   })
+  useEffect(() => {
+    setLive(null)
+    setPrice(null)
+    if (!query.data?.length || interval !== 300) return
+    let stopped = false
+    let socket: WebSocket | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    function connect() {
+      setStatus('连接中')
+      const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:'
+      socket = new WebSocket(`${scheme}//${location.host}/api/v1/futures/stream?symbol=${encodeURIComponent(symbol)}`)
+      socket.onmessage = event => {
+        const message = JSON.parse(event.data)
+        if (message.type === 'tick') setPrice(message.last_price)
+        if (message.type === 'status') {
+          if (message.status === 'gap' || message.status === 'sync_required' || message.status === 'disconnected' || message.status === 'resync_required') {
+            setLive(null); setStatus('行情不连续，请手动同步')
+          } else if (message.status === 'waiting_boundary') setStatus('等待完整周期')
+        }
+        if (message.type === 'kline' || message.type === 'completed') {
+          const row = message.data
+          const candle = { time: Math.floor(Date.parse(row.date_time) / 1000) as UTCTimestamp, open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close) }
+          if (message.type === 'kline') { setLive(candle); setStatus('实时更新') }
+          else { setLive(null); void query.refetch() }
+        }
+      }
+      socket.onclose = () => { if (!stopped) { setStatus('已断开，重连中'); timer = setTimeout(connect, 3000) } }
+    }
+    connect()
+    return () => { stopped = true; if (timer) clearTimeout(timer); socket?.close() }
+  }, [symbol, interval, Boolean(query.data?.length)])
+  const candles = [...(query.data ?? [])]
+  if (live && candles.length && Number(live.time) > Number(candles[candles.length - 1].time)) candles.push(live)
   return (
     <section
       aria-label={`K 线图，${symbol}，${intervals.find((item) => item.value === interval)?.label}`}
@@ -55,6 +92,7 @@ export default function ChartPane({ symbol, interval }: Props) {
         <span className="text-slate-500">
           {intervals.find((item) => item.value === interval)?.label}
         </span>
+        <span className="text-slate-500">{status}{price !== null ? ` · 最新 ${price}` : ''}</span>
         {query.data?.length
           ? (() => {
               const candle = query.data[query.data.length - 1]
@@ -110,7 +148,7 @@ export default function ChartPane({ symbol, interval }: Props) {
             </button>
           </div>
         ) : query.data?.length ? (
-          <KlineChart data={query.data} />
+          <KlineChart key={`${symbol}-${interval}`} data={candles} />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-slate-500">
             暂无 K 线数据

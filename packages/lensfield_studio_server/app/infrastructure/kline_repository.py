@@ -34,7 +34,7 @@ def split_symbol(symbol: str) -> tuple[str, str]:
     return exchange, contract
 
 
-async def save_klines(session: AsyncSession, symbol: str, data: list[KlineData], source: str = "tqsdk") -> int:
+async def save_klines(session: AsyncSession, symbol: str, data: list[KlineData], source: str = "tqsdk", *, overwrite: bool = True) -> int:
     exchange, contract = split_symbol(symbol)
     rows = [dict(source=source, exchange=exchange, contract=contract,
                  date_time=k.date_time.astimezone(BEIJING).replace(tzinfo=None),
@@ -46,7 +46,10 @@ async def save_klines(session: AsyncSession, symbol: str, data: list[KlineData],
                  hold=k.hold.quantize(TWO_DECIMALS, rounding=ROUND_HALF_UP)) for k in data]
     for offset in range(0, len(rows), 1000):
         statement = insert(klines).values(rows[offset:offset + 1000])
-        statement = statement.on_duplicate_key_update(**{name: statement.inserted[name] for name in ("open", "high", "low", "close", "volume", "hold")})
+        if overwrite:
+            statement = statement.on_duplicate_key_update(**{name: statement.inserted[name] for name in ("open", "high", "low", "close", "volume", "hold")})
+        else:
+            statement = statement.on_duplicate_key_update(date_time=klines.c.date_time)
         await session.execute(statement)
     return len(rows)
 
@@ -54,3 +57,10 @@ async def save_klines(session: AsyncSession, symbol: str, data: list[KlineData],
 async def list_contracts(session: AsyncSession):
     query = select(klines.c.exchange, klines.c.contract, func.count().label("count"), func.min(klines.c.date_time).label("first"), func.max(klines.c.date_time).label("last")).where(klines.c.source == "tqsdk").group_by(klines.c.exchange, klines.c.contract).order_by(klines.c.exchange, klines.c.contract)
     return (await session.execute(query)).mappings().all()
+
+
+async def get_klines(session: AsyncSession, symbol: str, limit: int = 500) -> list[KlineData]:
+    exchange, contract = split_symbol(symbol)
+    query = select(klines).where(klines.c.source == "tqsdk", klines.c.exchange == exchange, klines.c.contract == contract).order_by(klines.c.date_time.desc()).limit(limit)
+    rows = (await session.execute(query)).mappings().all()
+    return [KlineData(date_time=row["date_time"].replace(tzinfo=BEIJING), open=row["open"], high=row["high"], low=row["low"], close=row["close"], volume=row["volume"], hold=row["hold"]) for row in reversed(rows)]
