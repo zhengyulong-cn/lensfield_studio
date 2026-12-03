@@ -33,12 +33,41 @@ class FakeManager:
     def get_kline_serial(self, symbol, interval_seconds, data_length):
         return self.frame
 
+    def wait_update(self, deadline):
+        return True
+
+    def query_quotes(self, **kwargs):
+        self.query = kwargs
+        return ["SHFE.cu2701", "DCE.jm2701"]
+
     def close(self):
         self.thread_ids.append(get_ident())
         self.closed = True
 
 
 class ProviderTests(unittest.TestCase):
+    def test_active_futures_forwarding(self):
+        manager = FakeManager()
+        service = DataProvider({"fake": TqSdkProvider(manager)}, "fake")
+        try:
+            self.assertEqual(service.get_active_futures(), ["SHFE.cu2701", "DCE.jm2701"])
+            self.assertEqual(manager.query, {"ins_class": ["FUTURE"], "exchange_id": ["SHFE", "DCE", "CZCE", "CFFEX", "INE", "GFEX"], "expired": False})
+        finally:
+            service.close()
+        self.assertEqual(len(set(manager.thread_ids)), 1)
+
+    def test_active_futures_route(self):
+        with TestClient(app) as client:
+            original = client.app.state.data_provider
+            class FakeProvider:
+                def get_active_futures(self):
+                    return ["SHFE.cu2701"]
+            client.app.state.data_provider = FakeProvider()
+            try:
+                self.assertEqual(client.get("/api/v1/futures/contracts").json(), ["SHFE.cu2701"])
+            finally:
+                client.app.state.data_provider = original
+
     def test_kline_conversion_and_thread_lifecycle(self):
         manager = FakeManager()
         service = DataProvider({"fake": TqSdkProvider(manager)}, "fake")

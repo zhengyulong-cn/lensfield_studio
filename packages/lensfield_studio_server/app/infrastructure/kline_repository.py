@@ -1,0 +1,56 @@
+"""5-minute futures K lines. DATETIME values represent Beijing local time."""
+
+from datetime import timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
+from sqlalchemy import Column, DateTime, MetaData, Numeric, String, Table, select, func
+from sqlalchemy.dialects.mysql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.services.data_provider.data_models import KlineData
+
+metadata = MetaData()
+klines = Table(
+    "future_klines_5m", metadata,
+    Column("source", String(32), primary_key=True),
+    Column("exchange", String(32), primary_key=True),
+    Column("contract", String(95), primary_key=True),
+    Column("date_time", DateTime(), primary_key=True),
+    Column("open", Numeric(30, 2), nullable=False),
+    Column("high", Numeric(30, 2), nullable=False),
+    Column("low", Numeric(30, 2), nullable=False),
+    Column("close", Numeric(30, 2), nullable=False),
+    Column("volume", Numeric(30, 2), nullable=False),
+    Column("hold", Numeric(30, 2), nullable=False),
+)
+
+BEIJING = timezone(timedelta(hours=8))
+TWO_DECIMALS = Decimal("0.01")
+
+
+def split_symbol(symbol: str) -> tuple[str, str]:
+    exchange, separator, contract = symbol.partition(".")
+    if not separator or not exchange or not contract or "." in contract or len(exchange) > 32 or len(contract) > 95:
+        raise ValueError("合约代码格式应为 交易所.合约，例如 DCE.jm2701")
+    return exchange, contract
+
+
+async def save_klines(session: AsyncSession, symbol: str, data: list[KlineData], source: str = "tqsdk") -> int:
+    exchange, contract = split_symbol(symbol)
+    rows = [dict(source=source, exchange=exchange, contract=contract,
+                 date_time=k.date_time.astimezone(BEIJING).replace(tzinfo=None),
+                 open=k.open.quantize(TWO_DECIMALS, rounding=ROUND_HALF_UP),
+                 high=k.high.quantize(TWO_DECIMALS, rounding=ROUND_HALF_UP),
+                 low=k.low.quantize(TWO_DECIMALS, rounding=ROUND_HALF_UP),
+                 close=k.close.quantize(TWO_DECIMALS, rounding=ROUND_HALF_UP),
+                 volume=k.volume.quantize(TWO_DECIMALS, rounding=ROUND_HALF_UP),
+                 hold=k.hold.quantize(TWO_DECIMALS, rounding=ROUND_HALF_UP)) for k in data]
+    for offset in range(0, len(rows), 1000):
+        statement = insert(klines).values(rows[offset:offset + 1000])
+        statement = statement.on_duplicate_key_update(**{name: statement.inserted[name] for name in ("open", "high", "low", "close", "volume", "hold")})
+        await session.execute(statement)
+    return len(rows)
+
+
+async def list_contracts(session: AsyncSession):
+    query = select(klines.c.exchange, klines.c.contract, func.count().label("count"), func.min(klines.c.date_time).label("first"), func.max(klines.c.date_time).label("last")).where(klines.c.source == "tqsdk").group_by(klines.c.exchange, klines.c.contract).order_by(klines.c.exchange, klines.c.contract)
+    return (await session.execute(query)).mappings().all()

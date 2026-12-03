@@ -1,6 +1,3 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
-
 export type Contract = { symbol: string; name: string }
 
 type Props = {
@@ -9,25 +6,9 @@ type Props = {
   open: boolean
   onToggle: () => void
   onSelect: (symbol: string) => void
-  onAdd: (symbol: string) => void
 }
 
-export default function Sidebar({ contracts, symbol, open, onToggle, onSelect, onAdd }: Props) {
-  const [draft, setDraft] = useState('')
-  const [search, setSearch] = useState('')
-  const visibleContracts = contracts.filter((item) =>
-    `${item.name} ${item.symbol}`.toLowerCase().includes(search.trim().toLowerCase()),
-  )
-
-  function addSymbol(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const value = draft.trim()
-    if (!value || /\s/.test(value)) return
-    onAdd(value)
-    setDraft('')
-    setSearch('')
-  }
-
+export default function Sidebar({ contracts, symbol, open, onToggle, onSelect }: Props) {
   return (
     <>
       {open && (
@@ -48,24 +29,12 @@ export default function Sidebar({ contracts, symbol, open, onToggle, onSelect, o
               ×
             </button>
           </div>
-          <div className="px-3 py-3">
-            <label htmlFor="contract-search" className="sr-only">
-              搜索合约
-            </label>
-            <input
-              id="contract-search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="搜索代码 / 名称"
-              className="h-8 w-full rounded border border-slate-300 px-3 text-xs outline-none focus:border-indigo-500"
-            />
-          </div>
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 pb-2 text-xs text-slate-500">
-            <span>全部合约</span>
-            <span>{visibleContracts.length}</span>
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 text-xs text-slate-500">
+            <span>自选合约</span>
+            <span>{contracts.length}</span>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto py-1">
-            {visibleContracts.map((item) => (
+            {contracts.map((item) => (
               <button
                 key={item.symbol}
                 type="button"
@@ -74,35 +43,12 @@ export default function Sidebar({ contracts, symbol, open, onToggle, onSelect, o
                 className={`flex w-full items-center justify-between border-l-2 px-4 py-3 text-left text-sm ${symbol === item.symbol ? 'border-indigo-500 bg-indigo-50 text-slate-900' : 'border-transparent text-slate-700 hover:bg-slate-50'}`}
               >
                 <span>{item.name}</span>
-                <span className="text-xs text-slate-500">{item.symbol}</span>
+                {item.name !== item.symbol && (
+                  <span className="text-xs text-slate-500">{item.symbol}</span>
+                )}
               </button>
             ))}
-            {visibleContracts.length === 0 && (
-              <p className="px-4 py-5 text-xs text-slate-400">没有匹配的合约</p>
-            )}
           </div>
-          <form onSubmit={addSymbol} className="border-t border-slate-200 p-3">
-            <label htmlFor="contract-add" className="mb-2 block text-xs text-slate-500">
-              添加合约代码
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="contract-add"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                required
-                pattern="\S+"
-                placeholder="例如 SHFE.cu2701"
-                className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1.5 text-xs outline-none focus:border-indigo-500"
-              />
-              <button
-                type="submit"
-                className="rounded border border-slate-300 px-3 text-xs text-slate-700 hover:bg-slate-50"
-              >
-                添加
-              </button>
-            </div>
-          </form>
         </aside>
       )}
       <aside

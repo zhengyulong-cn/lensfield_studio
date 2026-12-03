@@ -5,9 +5,12 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from typing import Any
 from decimal import Decimal, InvalidOperation
+import time
 
 from app.services.data_provider.tqsdk_provider.tqsdk_client import TqSdkClientManager
 from app.services.data_provider.data_models import KlineData
+
+DOMESTIC_FUTURE_EXCHANGE_CODES = ("SHFE", "DCE", "CZCE", "CFFEX", "INE", "GFEX")
 
 
 class TqSdkProvider:
@@ -16,6 +19,22 @@ class TqSdkProvider:
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tqsdk")
         self._lock = Lock()
         self._closed = False
+
+    def get_active_futures(self) -> list[str]:
+        """Return non-expired futures symbols on domestic exchanges."""
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("TqSdkProvider is closed")
+            future = self._executor.submit(self._fetch_active_futures)
+        return future.result()
+
+    def _fetch_active_futures(self) -> list[str]:
+        with self._manager.session() as api:
+            return list(api.query_quotes(
+                ins_class=["FUTURE"],
+                exchange_id=list(DOMESTIC_FUTURE_EXCHANGE_CODES),
+                expired=False,
+            ))
 
     def get_kline_data(
         self,
@@ -39,7 +58,10 @@ class TqSdkProvider:
 
     def _fetch_kline_data(self, symbol: str, interval_seconds: int, data_length: int) -> list[KlineData]:
         with self._manager.session() as api:
-            kline_frame = api.get_kline_serial(symbol, interval_seconds, data_length).copy(deep=True)
+            serial = api.get_kline_serial(symbol, interval_seconds, data_length)
+            # Cached serials only advance while the TqSdk event loop is driven.
+            api.wait_update(deadline=time.time() + 1)
+            kline_frame = serial.copy(deep=True)
 
         return [
             kline
@@ -75,6 +97,7 @@ class TqSdkProvider:
             low=low_price,
             volume=self._to_non_negative_decimal(self._get_value(row, "volume")),
             hold=self._to_non_negative_decimal(self._get_value(row, "close_oi")),
+            start_time=date_time - timedelta(seconds=interval_seconds),
         )
 
     @staticmethod

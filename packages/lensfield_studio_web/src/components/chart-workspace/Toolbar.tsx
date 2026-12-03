@@ -1,22 +1,35 @@
 import { intervals } from './config'
 
 type Props = {
-  symbol: string
-  name: string
   period: number
   onPeriodChange: (period: number) => void
-  onToggleWatchlist: () => void
+  onSearch: () => void
 }
 
-export default function Toolbar({
-  period,
-  onPeriodChange,
-}: Props) {
+export default function Toolbar({ period, onPeriodChange, onSearch }: Props) {
   const controlClass =
     'rounded p-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 cursor-pointer'
 
   return (
     <div className="flex min-h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200 bg-[#f8f9fb] p-1 whitespace-nowrap">
+      <button
+        type="button"
+        onClick={onSearch}
+        className="mr-1 flex shrink-0 items-center gap-1 rounded px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className="h-4 w-4"
+        >
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="m16 16 4 4" />
+        </svg>
+        搜索合约
+      </button>
       <div className="flex shrink-0 items-center gap-1" role="group" aria-label="图表周期">
         {intervals.map((item) => (
           <button

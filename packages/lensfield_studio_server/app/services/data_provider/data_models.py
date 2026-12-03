@@ -12,3 +12,4 @@ class KlineData:
     low: Decimal
     volume: Decimal
     hold: Decimal
+    start_time: datetime | None = None

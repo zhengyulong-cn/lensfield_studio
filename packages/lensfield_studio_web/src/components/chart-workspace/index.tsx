@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import ChartPane from './ChartPane'
+import ContractSearchDialog from './ContractSearchDialog'
 import Sidebar from './Sidebar'
 import type { Contract } from './Sidebar'
 import Toolbar from './Toolbar'
@@ -14,7 +15,7 @@ export default function ChartWorkspace() {
   const [contracts, setContracts] = useState(initialContracts)
   const [period, setPeriod] = useState(300)
   const [watchlistOpen, setWatchlistOpen] = useState(true)
-  const activeContract = contracts.find((item) => item.symbol === symbol)
+  const [searchOpen, setSearchOpen] = useState(false)
 
   function addSymbol(value: string) {
     setContracts((current) =>
@@ -31,13 +32,7 @@ export default function ChartWorkspace() {
 
   return (
     <div className="flex-1 flex flex-col bg-[#f5f6f9] text-slate-700">
-      <Toolbar
-        symbol={symbol}
-        name={activeContract?.name ?? symbol}
-        period={period}
-        onPeriodChange={setPeriod}
-        onToggleWatchlist={toggleWatchlist}
-      />
+      <Toolbar period={period} onPeriodChange={setPeriod} onSearch={() => setSearchOpen(true)} />
       <div className="relative flex min-h-0 flex-1">
         <ChartPane symbol={symbol} interval={period} />
         <Sidebar
@@ -46,9 +41,15 @@ export default function ChartWorkspace() {
           open={watchlistOpen}
           onToggle={toggleWatchlist}
           onSelect={setSymbol}
-          onAdd={addSymbol}
         />
       </div>
+      <ContractSearchDialog
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onSelect={addSymbol}
+        contracts={contracts}
+        symbol={symbol}
+      />
     </div>
   )
 }

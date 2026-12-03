@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet } from 'react-router'
 const navigation = [
   { to: '/', label: '首页', end: true },
   { to: '/charts', label: '图表', end: false },
+  { to: '/data', label: '数据管理', end: false },
 ]
 
 export default function Layout() {

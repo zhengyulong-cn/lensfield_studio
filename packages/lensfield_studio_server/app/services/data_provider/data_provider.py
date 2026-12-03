@@ -7,6 +7,7 @@ from .data_models import KlineData
 
 
 class MarketDataSource(Protocol):
+    def get_active_futures(self) -> list[str]: ...
     def get_kline_data(self, symbol: str, interval_seconds: int, data_length: int = 200) -> list[KlineData]: ...
     def close(self) -> None: ...
 
@@ -27,6 +28,9 @@ class DataProvider:
 
     def get_kline_data(self, symbol: str, interval_seconds: int, data_length: int = 200, *, source: str | None = None) -> list[KlineData]:
         return self._source(source).get_kline_data(symbol, interval_seconds, data_length)
+
+    def get_active_futures(self, *, source: str | None = None) -> list[str]:
+        return self._source(source).get_active_futures()
 
     def close(self) -> None:
         for provider in self._sources.values():

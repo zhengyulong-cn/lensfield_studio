@@ -16,6 +16,11 @@ def _data_provider(request: Request) -> DataProvider:
         raise RuntimeError("Data provider is not initialized") from exc
 
 
+@router.get("/contracts", summary="获取未到期的国内期货合约")
+async def get_active_futures(request: Request) -> list[str]:
+    return await run_in_threadpool(_data_provider(request).get_active_futures)
+
+
 @router.get("/klines")
 async def get_klines(
     request: Request,
