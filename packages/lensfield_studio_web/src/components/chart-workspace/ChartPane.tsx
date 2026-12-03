@@ -21,7 +21,7 @@ async function fetchKlines(
   const params = new URLSearchParams({
     symbol,
     interval_seconds: String(interval),
-    data_length: '200',
+    data_length: '1000',
   })
   const response = await fetch(`/api/v1/futures/klines?${params}`, { signal })
   if (!response.ok) throw new Error(`行情请求失败（${response.status}）`)

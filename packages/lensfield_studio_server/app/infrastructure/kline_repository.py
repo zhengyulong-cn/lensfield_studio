@@ -2,7 +2,7 @@
 
 from datetime import timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
-from sqlalchemy import Column, DateTime, MetaData, Numeric, String, Table, select, func
+from sqlalchemy import Column, DateTime, MetaData, Numeric, String, Table, select, func, delete
 from sqlalchemy.dialects.mysql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -57,6 +57,12 @@ async def save_klines(session: AsyncSession, symbol: str, data: list[KlineData],
 async def list_contracts(session: AsyncSession):
     query = select(klines.c.exchange, klines.c.contract, func.count().label("count"), func.min(klines.c.date_time).label("first"), func.max(klines.c.date_time).label("last")).where(klines.c.source == "tqsdk").group_by(klines.c.exchange, klines.c.contract).order_by(klines.c.exchange, klines.c.contract)
     return (await session.execute(query)).mappings().all()
+
+
+async def delete_contract_klines(session: AsyncSession, symbol: str) -> int:
+    exchange, contract = split_symbol(symbol)
+    result = await session.execute(delete(klines).where(klines.c.exchange == exchange, klines.c.contract == contract))
+    return result.rowcount or 0
 
 
 async def get_klines(session: AsyncSession, symbol: str, limit: int = 500) -> list[KlineData]:

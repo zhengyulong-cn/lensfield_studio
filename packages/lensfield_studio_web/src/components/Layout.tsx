@@ -14,13 +14,13 @@ export default function Layout() {
           <Link
             to="/"
             className="flex shrink-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-700"
-            aria-label="Lensfield Studio 首页"
+            aria-label="透镜工作台首页"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-sm font-semibold text-white">
               L
             </span>
             <span className="text-sm font-semibold tracking-tight">
-              Lensfield <span className="font-normal text-slate-500">Studio</span>
+              透镜工作台
             </span>
           </Link>
           <nav aria-label="主导航" className="flex h-full items-center gap-6">

@@ -27,6 +27,8 @@ class RealtimeService:
         self.stop_event = threading.Event()
         self.symbols = set()
         self.generation = {}
+        self.disabled_symbols = set()
+        self.symbol_locks = {}
         self.bars = {}
         self.last_ticks = {}
         self.thread = None
@@ -51,9 +53,17 @@ class RealtimeService:
         self.symbols = {f"{exchange}.{contract}" for exchange, contract in rows}
 
     async def synchronized(self, symbol):
+        self.disabled_symbols.discard(symbol)
         self.generation[symbol] = self.generation.get(symbol, 0) + 1
         await self.refresh_symbols()
         self._ensure_collector()
+
+    def disable_symbol(self, symbol):
+        self.disabled_symbols.add(symbol)
+        self.symbols.discard(symbol)
+        self.bars.pop(symbol, None)
+        self.last_ticks.pop(symbol, None)
+        self.generation[symbol] = self.generation.get(symbol, 0) + 1
 
     def _ensure_collector(self):
         if self.symbols and not self.stop_event.is_set() and (self.thread is None or not self.thread.is_alive()):
@@ -139,6 +149,8 @@ class RealtimeService:
 
     async def _process(self, event):
         symbol = event.get("symbol")
+        if symbol in self.disabled_symbols:
+            return
         if event["type"] == "status":
             if symbol:
                 self.bars.pop(symbol, None)
@@ -186,6 +198,12 @@ class RealtimeService:
         return {"start": start, "open": event["last_price"], "high": event["last_price"], "low": event["last_price"], "close": event["last_price"], "volume": 0, "hold": event["open_interest"]}
 
     async def _persist(self, symbol, bar):
+        async with self.symbol_locks.setdefault(symbol, asyncio.Lock()):
+            if symbol in self.disabled_symbols:
+                return
+            await self._persist_locked(symbol, bar)
+
+    async def _persist_locked(self, symbol, bar):
         async with self.session_factory() as session:
             exchange, contract = split_symbol(symbol)
             data = self._bar_data(bar)
