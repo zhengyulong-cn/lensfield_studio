@@ -2,6 +2,7 @@
 import asyncio
 from app.config import get_settings
 from app.infrastructure.kline_repository import metadata
+from app.infrastructure import watchlist_repository
 from app.infrastructure.mysql import create_mysql_engine
 
 

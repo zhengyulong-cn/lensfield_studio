@@ -21,3 +21,5 @@ MySQL 和 Redis 的连接参数见 `.env.example`。在宿主机运行后端时�
 期货 K 线接口为 `GET /api/v1/futures/kline?symbol=SHFE.cu2501&interval_seconds=300&data_length=200`，返回 `KlineData` 数组。
 
 首次部署可运行 `uv run python -m app.init_db` 创建 `future_klines_5m` 表。前端「数据管理」按合约和条数手动同步最近的 5 分钟 K 线，使用 `get_kline_serial`，最多请求 10000 根，不能指定历史时间范围。表将合约拆成 `exchange`、`contract`，按数据源、交易所、合约和 `date_time` 去重；`date_time` 是北京时间的名义结束时间，以无时区的 MySQL DATETIME 存储，读取时须按北京时间解释。价格、成交量和持仓量保留两位小数。重复同步更新相同 K 线，只保存名义结束时间已过去的 K 线。同步结果的数量为本次处理数，不代表新增数量，实际可获得数量取决于数据源，空结果也不代表历史数据完整。同步间隔过长时，超出最近 10000 根的缺口无法通过此接口回补。该功能不会自动处理断线补采或持续实时更新。
+
+自选列表通过 `/api/v1/watchlists` 管理；支持创建、查询、重命名、删除列表，以及添加、移除、移动和排序合约。运行 `uv run python -m app.init_db` 可创建 `watchlists` 表，每行的 `symbols` JSON 数组按显示顺序保存合约。目标列表已有相同合约时，移动会返回 409 并保留原列表中的合约；排序请求与当前成员不一致时返回 409，避免覆盖并发修改。

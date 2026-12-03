@@ -7,9 +7,11 @@ from fastapi import APIRouter
 
 from app.routers.futures import router as futures_router
 from app.routers.data_management import router as data_management_router
+from app.routers.watchlists import router as watchlists_router
 
 router = APIRouter(prefix="/api/v1")
 router.include_router(futures_router)
 router.include_router(data_management_router)
+router.include_router(watchlists_router)
 
 __all__ = ["router"]

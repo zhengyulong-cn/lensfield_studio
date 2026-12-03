@@ -1,4 +1,4 @@
-import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react'
+import { Dialog } from '@radix-ui/themes'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { Contract } from './Sidebar'
@@ -43,12 +43,10 @@ export default function ContractSearchDialog({
   }
 
   return (
-    <Dialog open={open} onClose={close} className="relative z-50">
-      <div className="fixed inset-0 bg-slate-950/30" aria-hidden="true" />
-      <div className="fixed inset-0 flex items-start justify-center overflow-y-auto px-4 pt-[min(15vh,8rem)] pb-8">
-        <DialogPanel className="flex max-h-[min(36rem,75vh)] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-slate-900/10">
+    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!nextOpen) close() }}>
+        <Dialog.Content align="start" aria-describedby={undefined} className="contract-search-dialog flex max-h-[min(36rem,75vh)] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-slate-900/10">
           <div className="flex items-center justify-between px-5 pt-5 pb-3">
-            <DialogTitle className="text-base font-semibold text-slate-900">搜索合约</DialogTitle>
+            <Dialog.Title className="!mb-0 text-base font-semibold text-slate-900">搜索合约</Dialog.Title>
             <button
               type="button"
               onClick={close}
@@ -130,8 +128,7 @@ export default function ContractSearchDialog({
               </p>
             )}
           </div>
-        </DialogPanel>
-      </div>
-    </Dialog>
+        </Dialog.Content>
+    </Dialog.Root>
   )
 }
