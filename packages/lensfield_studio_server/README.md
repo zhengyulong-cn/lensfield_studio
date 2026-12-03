@@ -6,7 +6,9 @@
 
 日志输出到标准错误，级别由 `LOG_LEVEL` 控制。错误响应包含 `code` 和 `message`，校验错误额外包含 `details`；业务代码可抛出 `app.middlewares.exceptions.AppError`。
 
-`app/middlewares/infrastructure.py` 分别预留 Redis、MySQL 和 RabbitMQ 生命周期入口，当前不建立连接。后续可在对应入口创建客户端，在 `yield` 后关闭，并将共享客户端放入 `app.state`。
+MySQL 和 Redis 的连接参数见 `.env.example`。在宿主机运行后端时，端口应与 Compose 映射到宿主机的端口一致；MySQL 用户和密码应与初始化容器时的配置一致。后端启动时会检查两个服务的连接，检查失败则启动失败；关闭时释放连接。RabbitMQ 仍为预留入口。
+
+连接代码位于 `app/infrastructure`。FastAPI 路由可以通过 `Depends(get_mysql_session)` 获取独立的异步 SQLAlchemy session，通过 `Depends(get_redis)` 获取共享 Redis 客户端；依赖从 `app.infrastructure.dependencies` 导入。写入 MySQL 时需显式 `await session.commit()`；session 退出时会关闭并回滚未提交的事务。`GET /health` 只表示应用能够响应，并非数据库实时健康检查。
 
 数据服务通过 `request.app.state.data_provider` 获取，调用 `get_kline_data(symbol, interval_seconds, data_length=200)` 返回 `list[KlineData]`。在 `.env` 中设置 `TQSDK_USERNAME` 和 `TQSDK_PASSWORD`；首次调用时才连接 TqSdk，应用关闭时释放连接。可通过 `source` 参数选择已注册的数据源，目前只注册了 `tqsdk`。
 

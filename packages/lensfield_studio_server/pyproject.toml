@@ -3,7 +3,10 @@ name = "lensfield-studio-server"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
+    "asyncmy>=0.2.18",
     "fastapi[standard]>=0.165.0",
     "pydantic-settings>=2.0",
+    "redis>=8.2.0",
+    "sqlalchemy[asyncio]>=2.1.9",
     "tqsdk>=3.10.6",
 ]
