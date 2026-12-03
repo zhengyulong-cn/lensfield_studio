@@ -52,7 +52,6 @@ export default function ChartPane({ symbol, interval }: Props) {
   useEffect(() => {
     setLive(null)
     setPrice(null)
-    if (interval !== 300) { setStatus('历史快照'); return }
     if (!query.data?.length) return
     let stopped = false
     let socket: WebSocket | undefined
@@ -60,14 +59,14 @@ export default function ChartPane({ symbol, interval }: Props) {
     function connect() {
       setStatus('连接中')
       const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:'
-      socket = new WebSocket(`${scheme}//${location.host}/api/v1/futures/stream?symbol=${encodeURIComponent(symbol)}`)
+      socket = new WebSocket(`${scheme}//${location.host}/api/v1/futures/stream?symbol=${encodeURIComponent(symbol)}&interval_seconds=${interval}`)
       socket.onmessage = event => {
         const message = JSON.parse(event.data)
         if (message.type === 'tick') setPrice(message.last_price)
         if (message.type === 'status') {
           if (message.status === 'gap' || message.status === 'sync_required' || message.status === 'disconnected' || message.status === 'resync_required') {
             setLive(null); setStatus('行情不连续，请手动同步')
-          } else if (message.status === 'waiting_boundary') setStatus('等待完整周期')
+          } else if (message.status === 'waiting_boundary') setStatus('等待行情更新')
         }
         if (message.type === 'kline' || message.type === 'completed') {
           const row = message.data
@@ -81,8 +80,9 @@ export default function ChartPane({ symbol, interval }: Props) {
     connect()
     return () => { stopped = true; if (timer) clearTimeout(timer); socket?.close() }
   }, [symbol, interval, Boolean(query.data?.length)])
-  const candles = [...(query.data ?? [])]
-  if (live && candles.length && Number(live.time) > Number(candles[candles.length - 1].time)) candles.push(live)
+  const candleMap = new Map((query.data ?? []).map((candle) => [Number(candle.time), candle]))
+  if (live) candleMap.set(Number(live.time), live)
+  const candles = [...candleMap.entries()].sort(([a], [b]) => a - b).map(([, candle]) => candle)
   return (
     <section
       aria-label={`K 线图，${symbol}，${intervals.find((item) => item.value === interval)?.label}`}
@@ -96,7 +96,7 @@ export default function ChartPane({ symbol, interval }: Props) {
         <span className="text-slate-500">{status}{price !== null ? ` · 最新 ${price}` : ''}</span>
         {query.data?.length
           ? (() => {
-              const candle = query.data[query.data.length - 1]
+              const candle = candles[candles.length - 1]
               return (
                 <span className="hidden gap-2 text-slate-500 sm:flex">
                   <span>

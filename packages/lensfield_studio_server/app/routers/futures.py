@@ -1,8 +1,11 @@
 """期货行情接口。"""
 
 from fastapi import APIRouter, Query, Request, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.encoders import jsonable_encoder
 import asyncio
 import json
+from datetime import datetime
+from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -15,11 +18,40 @@ from app.services.kline_aggregation import aggregate_by_count
 router = APIRouter(prefix="/futures", tags=["futures"])
 
 
+async def _live_period_data(websocket: WebSocket, symbol: str, interval_seconds: int, payload: dict) -> dict | None:
+    bars_per_candle = {900: 3, 1800: 6, 3600: 12, 10800: 36}.get(interval_seconds)
+    if bars_per_candle is None:
+        return payload
+    try:
+        current = KlineData(
+            date_time=datetime.fromisoformat(payload["date_time"]),
+            open=Decimal(str(payload["open"])), high=Decimal(str(payload["high"])),
+            low=Decimal(str(payload["low"])), close=Decimal(str(payload["close"])),
+            volume=Decimal(str(payload["volume"])), hold=Decimal(str(payload["hold"])),
+        )
+        async with websocket.app.state.mysql_session_factory() as session:
+            rows = await get_aggregation_klines(session, symbol, bars_per_candle * 6 + 100)
+        by_time = {row.date_time: row for row in rows}
+        by_time[current.date_time] = current
+        aggregated = aggregate_by_count(sorted(by_time.values(), key=lambda row: row.date_time), bars_per_candle, 1)
+        if not aggregated:
+            return None
+        row = aggregated[-1]
+        return {"date_time": row.date_time.isoformat(), "open": row.open, "high": row.high, "low": row.low, "close": row.close, "volume": row.volume, "hold": row.hold}
+    except Exception:
+        logger = __import__("logging").getLogger(__name__)
+        logger.exception("Failed to aggregate live %s K line for %s", interval_seconds, symbol)
+        return None
+
+
 @router.websocket("/stream")
-async def stream_futures(websocket: WebSocket, symbol: str):
+async def stream_futures(websocket: WebSocket, symbol: str, interval_seconds: int = 300):
     try:
         split_symbol(symbol)
     except ValueError:
+        await websocket.close(code=1008)
+        return
+    if interval_seconds not in (300, 900, 1800, 3600, 10800):
         await websocket.close(code=1008)
         return
     await websocket.accept()
@@ -33,6 +65,13 @@ async def stream_futures(websocket: WebSocket, symbol: str):
             await websocket.send_json(json.loads(latest))
         state = "sync_required" if symbol not in service.symbols else "waiting_boundary" if service.thread and service.thread.is_alive() else "disconnected"
         await websocket.send_json({"type": "status", "symbol": symbol, "status": state})
+        bar = service.bars.get(symbol)
+        if bar and state != "disconnected":
+            data = service._bar_data(bar)
+            if interval_seconds != 300:
+                data = await _live_period_data(websocket, symbol, interval_seconds, data)
+            if data:
+                await websocket.send_json(jsonable_encoder({"type": "kline", "symbol": symbol, "data": data}))
         while True:
             pending_event = asyncio.create_task(queue.get())
             done, _ = await asyncio.wait({receiver, pending_event}, return_when=asyncio.FIRST_COMPLETED)
@@ -45,7 +84,12 @@ async def stream_futures(websocket: WebSocket, symbol: str):
                 if pending_event not in done:
                     continue
             event = pending_event.result()
-            await websocket.send_json(event)
+            if interval_seconds != 300 and event.get("type") in ("kline", "completed"):
+                data = await _live_period_data(websocket, symbol, interval_seconds, event["data"])
+                if data is None:
+                    continue
+                event = {**event, "data": data}
+            await websocket.send_json(jsonable_encoder(event))
             if event.get("status") == "resync_required":
                 await websocket.close(code=1013)
                 return

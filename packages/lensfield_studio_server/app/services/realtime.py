@@ -170,6 +170,8 @@ class RealtimeService:
         bar = self.bars.get(symbol)
         if previous is None or previous[2] != self.generation.get(symbol, 0):
             self.bars[symbol] = self._new_bar(start, event)
+            # A collector started mid-period can still expose a live bar; the
+            # caller decides whether to persist it after manual synchronization.
             await self._broadcast({"type": "kline", "symbol": symbol, "data": self._bar_data(self.bars[symbol]), "complete": False})
             return
         if not math.isfinite(event["volume"]) or not math.isfinite(event["open_interest"]) or event["volume"] < previous[1] or start < previous[0]:
