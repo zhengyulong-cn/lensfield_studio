@@ -20,7 +20,7 @@ class FuturesRouteTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.json(), [])
                 fetch.assert_awaited_once_with(session, "DCE.jm2701", 200)
-                self.assertEqual(client.get("/futures/klines", params={"symbol": "DCE.jm2701", "interval_seconds": 900}).status_code, 400)
+                self.assertEqual(client.get("/futures/klines", params={"symbol": "DCE.jm2701", "interval_seconds": 600}).status_code, 400)
 
 
 if __name__ == "__main__":

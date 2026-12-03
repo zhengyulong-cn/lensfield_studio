@@ -1,6 +1,6 @@
 """5-minute futures K lines. DATETIME values represent Beijing local time."""
 
-from datetime import timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import Column, DateTime, MetaData, Numeric, String, Table, select, func, delete
 from sqlalchemy.dialects.mysql import insert
@@ -70,3 +70,16 @@ async def get_klines(session: AsyncSession, symbol: str, limit: int = 500) -> li
     query = select(klines).where(klines.c.source == "tqsdk", klines.c.exchange == exchange, klines.c.contract == contract).order_by(klines.c.date_time.desc()).limit(limit)
     rows = (await session.execute(query)).mappings().all()
     return [KlineData(date_time=row["date_time"].replace(tzinfo=BEIJING), open=row["open"], high=row["high"], low=row["low"], close=row["close"], volume=row["volume"], hold=row["hold"]) for row in reversed(rows)]
+
+
+async def get_aggregation_klines(session: AsyncSession, symbol: str, limit: int) -> list[KlineData]:
+    rows = await get_klines(session, symbol, limit)
+    if not rows:
+        return rows
+    first = rows[0].date_time
+    start_date = first.date() if first.hour >= 21 else first.date() - timedelta(days=1)
+    start = datetime.combine(start_date, time(21))
+    exchange, contract = split_symbol(symbol)
+    query = select(klines).where(klines.c.source == "tqsdk", klines.c.exchange == exchange, klines.c.contract == contract, klines.c.date_time >= start, klines.c.date_time < first.replace(tzinfo=None)).order_by(klines.c.date_time)
+    earlier = (await session.execute(query)).mappings().all()
+    return [KlineData(date_time=row["date_time"].replace(tzinfo=BEIJING), open=row["open"], high=row["high"], low=row["low"], close=row["close"], volume=row["volume"], hold=row["hold"]) for row in earlier] + rows

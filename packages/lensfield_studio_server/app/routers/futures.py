@@ -9,7 +9,8 @@ from starlette.concurrency import run_in_threadpool
 from app.services.data_provider.data_provider import DataProvider
 from app.services.data_provider.data_models import KlineData
 from app.infrastructure.dependencies import get_mysql_session
-from app.infrastructure.kline_repository import get_klines as get_stored_klines, split_symbol
+from app.infrastructure.kline_repository import get_aggregation_klines, get_klines as get_stored_klines, split_symbol
+from app.services.kline_aggregation import aggregate_by_count
 
 router = APIRouter(prefix="/futures", tags=["futures"])
 
@@ -77,10 +78,14 @@ async def get_klines(
     data_length: int = Query(500, gt=0, le=10000, description="返回的 K 线数量"),
     session: AsyncSession = Depends(get_mysql_session),
 ) -> list[KlineData]:
-    if interval_seconds != 300:
-        raise HTTPException(400, "目前仅支持数据库中的 5 分钟 K 线")
+    bars_per_candle = {900: 3, 1800: 6, 3600: 12, 10800: 36}.get(interval_seconds)
+    if interval_seconds != 300 and bars_per_candle is None:
+        raise HTTPException(400, "目前支持 5 分钟、15 分钟、30 分钟、1 小时和 3 小时 K 线")
     try:
         split_symbol(symbol)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return await get_stored_klines(session, symbol, data_length)
+    if interval_seconds == 300:
+        return await get_stored_klines(session, symbol, data_length)
+    rows = await get_aggregation_klines(session, symbol, data_length * bars_per_candle + 200)
+    return aggregate_by_count(rows, bars_per_candle, data_length)

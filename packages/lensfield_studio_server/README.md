@@ -26,4 +26,6 @@ MySQL 和 Redis 的连接参数见 `.env.example`。在宿主机运行后端时�
 
 K 线数据管理支持 `POST /api/v1/market-data/sync` 单合约同步、`POST /api/v1/market-data/sync-batch` 批量同步、`POST /api/v1/market-data/contracts/{exchange.contract}/update` 更新单合约最新数据，以及 `DELETE /api/v1/market-data/contracts/{exchange.contract}` 删除单合约全部 5 分钟 K 线。批量同步的合约由前端从所选自选列表合并去重后提交。
 
+图表支持 5 分钟、15 分钟、30 分钟、1 小时和 3 小时。5 分钟是 `future_klines_5m` 原始数据，其余周期只在查询时按每个交易日实际返回的 5 分钟 K 线行数聚合：15 分钟每 3 根、30 分钟每 6 根、1 小时每 12 根、3 小时每 36 根，聚合时间取组内最后一根的 `date_time`。停盘不会重置计数，也不会生成空 K 线，因此跨停盘后仍按实际第 N 根结束时间生成高周期 K 线。高周期当前只提供数据库快照，实时 WebSocket 仍只更新 5 分钟临时 K 线。
+
 实时采集仅支持单个后端进程：启动后订阅数据库已有 5 分钟 K 线的合约，最新 Tick 保存在 Redis 的 `market:tqsdk:tick:last:{symbol}`，WebSocket 地址为 `/api/v1/futures/stream?symbol=DCE.jm2701`。新同步的合约会加入采集。数据库时间不要求与实时 K 线相邻，缺失的中间 K 线直接留空，收盘时可手动同步补齐。只要收到某个周期的 Tick 就开始聚合，进入下一周期后直接将上一根写入 MySQL；因此服务中途启动时，当前周期也会按已收到的 Tick 保存，数据不完整的部分由手动同步修正。Tick 序号缺失时会提示缺口，但不会阻止当前聚合入库。交易时段不能仅凭本地时间完全判断，生产使用前需结合实盘数据核对。数据库目前仅有 5 分钟数据，图表也仅提供 5 分钟周期。

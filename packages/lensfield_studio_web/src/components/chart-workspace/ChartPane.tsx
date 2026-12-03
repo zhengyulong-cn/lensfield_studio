@@ -52,7 +52,8 @@ export default function ChartPane({ symbol, interval }: Props) {
   useEffect(() => {
     setLive(null)
     setPrice(null)
-    if (!query.data?.length || interval !== 300) return
+    if (interval !== 300) { setStatus('历史快照'); return }
+    if (!query.data?.length) return
     let stopped = false
     let socket: WebSocket | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
