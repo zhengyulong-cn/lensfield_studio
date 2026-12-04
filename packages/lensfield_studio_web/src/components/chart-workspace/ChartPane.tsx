@@ -59,26 +59,54 @@ export default function ChartPane({ symbol, interval }: Props) {
     function connect() {
       setStatus('连接中')
       const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:'
-      socket = new WebSocket(`${scheme}//${location.host}/api/v1/futures/stream?symbol=${encodeURIComponent(symbol)}&interval_seconds=${interval}`)
-      socket.onmessage = event => {
+      socket = new WebSocket(
+        `${scheme}//${location.host}/api/v1/futures/stream?symbol=${encodeURIComponent(symbol)}&interval_seconds=${interval}`,
+      )
+      socket.onmessage = (event) => {
         const message = JSON.parse(event.data)
         if (message.type === 'tick') setPrice(message.last_price)
         if (message.type === 'status') {
-          if (message.status === 'gap' || message.status === 'sync_required' || message.status === 'disconnected' || message.status === 'resync_required') {
-            setLive(null); setStatus('行情不连续，请手动同步')
+          if (
+            message.status === 'gap' ||
+            message.status === 'sync_required' ||
+            message.status === 'disconnected' ||
+            message.status === 'resync_required'
+          ) {
+            setLive(null)
+            setStatus('行情不连续，请手动同步')
           } else if (message.status === 'waiting_boundary') setStatus('等待行情更新')
         }
         if (message.type === 'kline' || message.type === 'completed') {
           const row = message.data
-          const candle = { time: Math.floor(Date.parse(row.date_time) / 1000) as UTCTimestamp, open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close) }
-          if (message.type === 'kline') { setLive(candle); setStatus('实时更新') }
-          else { setLive(null); void query.refetch() }
+          const candle = {
+            time: Math.floor(Date.parse(row.date_time) / 1000) as UTCTimestamp,
+            open: Number(row.open),
+            high: Number(row.high),
+            low: Number(row.low),
+            close: Number(row.close),
+          }
+          if (message.type === 'kline') {
+            setLive(candle)
+            setStatus('实时更新')
+          } else {
+            setLive(null)
+            void query.refetch()
+          }
         }
       }
-      socket.onclose = () => { if (!stopped) { setStatus('已断开，重连中'); timer = setTimeout(connect, 3000) } }
+      socket.onclose = () => {
+        if (!stopped) {
+          setStatus('已断开，重连中')
+          timer = setTimeout(connect, 3000)
+        }
+      }
     }
     connect()
-    return () => { stopped = true; if (timer) clearTimeout(timer); socket?.close() }
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+      socket?.close()
+    }
   }, [symbol, interval, Boolean(query.data?.length)])
   const candleMap = new Map((query.data ?? []).map((candle) => [Number(candle.time), candle]))
   if (live) candleMap.set(Number(live.time), live)
@@ -93,7 +121,10 @@ export default function ChartPane({ symbol, interval }: Props) {
         <span className="text-slate-500">
           {intervals.find((item) => item.value === interval)?.label}
         </span>
-        <span className="text-slate-500">{status}{price !== null ? ` · 最新 ${price}` : ''}</span>
+        <span className="text-slate-500">
+          {status}
+          {price !== null ? ` · 最新 ${price}` : ''}
+        </span>
         {query.data?.length
           ? (() => {
               const candle = candles[candles.length - 1]

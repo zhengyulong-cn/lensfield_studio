@@ -12,8 +12,17 @@ type Props = {
   onRemove: (id: number, symbol: string) => void
 }
 
-export default function WatchlistContextMenu({ children, lists, currentListId, symbol, onAdd, onMove, onRemove }: Props) {
-  const targets = currentListId === undefined ? lists : lists.filter(list => list.id !== currentListId)
+export default function WatchlistContextMenu({
+  children,
+  lists,
+  currentListId,
+  symbol,
+  onAdd,
+  onMove,
+  onRemove,
+}: Props) {
+  const targets =
+    currentListId === undefined ? lists : lists.filter((list) => list.id !== currentListId)
   return (
     <ContextMenu.Root>
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
@@ -25,13 +34,42 @@ export default function WatchlistContextMenu({ children, lists, currentListId, s
               {currentListId === undefined ? '加入自选列表' : '移动到其他列表'} <span>›</span>
             </ContextMenu.SubTrigger>
             <ContextMenu.Portal>
-              <ContextMenu.SubContent className="watchlist-menu" sideOffset={4} collisionPadding={8}>
-                {targets.map(list => <ContextMenu.Item key={list.id} className="watchlist-menu-item" disabled={currentListId === undefined && list.symbols.includes(symbol)} onSelect={() => currentListId === undefined ? onAdd(list.id, symbol) : onMove(currentListId, list.id, symbol)}>{list.name}{list.symbols.includes(symbol) ? '（已存在）' : ''}</ContextMenu.Item>)}
+              <ContextMenu.SubContent
+                className="watchlist-menu"
+                sideOffset={4}
+                collisionPadding={8}
+              >
+                {targets.map((list) => (
+                  <ContextMenu.Item
+                    key={list.id}
+                    className="watchlist-menu-item"
+                    disabled={currentListId === undefined && list.symbols.includes(symbol)}
+                    onSelect={() =>
+                      currentListId === undefined
+                        ? onAdd(list.id, symbol)
+                        : onMove(currentListId, list.id, symbol)
+                    }
+                  >
+                    {list.name}
+                    {list.symbols.includes(symbol) ? '（已存在）' : ''}
+                  </ContextMenu.Item>
+                ))}
               </ContextMenu.SubContent>
             </ContextMenu.Portal>
           </ContextMenu.Sub>
-          {currentListId !== undefined && <ContextMenu.Item className="watchlist-menu-item watchlist-menu-danger" onSelect={() => onRemove(currentListId, symbol)}>从此列表移除</ContextMenu.Item>}
-          {targets.length === 0 && <ContextMenu.Label className="watchlist-menu-label">{currentListId === undefined ? '请先创建列表' : '没有其他列表'}</ContextMenu.Label>}
+          {currentListId !== undefined && (
+            <ContextMenu.Item
+              className="watchlist-menu-item watchlist-menu-danger"
+              onSelect={() => onRemove(currentListId, symbol)}
+            >
+              从此列表移除
+            </ContextMenu.Item>
+          )}
+          {targets.length === 0 && (
+            <ContextMenu.Label className="watchlist-menu-label">
+              {currentListId === undefined ? '请先创建列表' : '没有其他列表'}
+            </ContextMenu.Label>
+          )}
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>

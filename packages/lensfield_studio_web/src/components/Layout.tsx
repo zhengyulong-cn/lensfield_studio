@@ -19,9 +19,7 @@ export default function Layout() {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-sm font-semibold text-white">
               L
             </span>
-            <span className="text-sm font-semibold tracking-tight">
-              透镜工作台
-            </span>
+            <span className="text-sm font-semibold tracking-tight">透镜工作台</span>
           </Link>
           <nav aria-label="主导航" className="flex h-full items-center gap-6">
             {navigation.map(({ to, label, end }) => (

@@ -7,7 +7,9 @@ export async function watchlistRequest<T>(path = '', options?: RequestInit): Pro
   })
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    throw new Error(typeof body?.message === 'string' ? body.message : `请求失败（${response.status}）`)
+    throw new Error(
+      typeof body?.message === 'string' ? body.message : `请求失败（${response.status}）`,
+    )
   }
-  return response.status === 204 ? undefined as T : response.json()
+  return response.status === 204 ? (undefined as T) : response.json()
 }
