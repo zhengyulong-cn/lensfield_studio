@@ -1,4 +1,4 @@
-import { Dialog } from '@radix-ui/themes'
+import { Dialog, TextField } from '@radix-ui/themes'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { Contract } from './Sidebar'
@@ -71,13 +71,13 @@ export default function ContractSearchDialog({
           <label htmlFor="contract-search" className="sr-only">
             搜索合约代码
           </label>
-          <input
+          <TextField.Root
             id="contract-search"
             autoFocus
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="输入合约代码，例如 jm2701"
-            className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+            size="3"
           />
         </div>
         <div

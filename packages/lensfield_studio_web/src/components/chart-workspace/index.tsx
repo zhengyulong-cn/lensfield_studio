@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import ConfirmDialog from '../ConfirmDialog'
 import ChartPane from './ChartPane'
 import ContractSearchDialog from './ContractSearchDialog'
 import Sidebar from './Sidebar'
 import type { Contract } from './Sidebar'
 import Toolbar from './Toolbar'
 import WatchlistContextMenu from './WatchlistContextMenu'
+import WatchlistNameDialog from './WatchlistNameDialog'
 import { watchlistRequest } from './watchlists'
 import type { Watchlist } from './watchlists'
 
@@ -18,6 +20,8 @@ export default function ChartWorkspace() {
   const [activeListId, setActiveListId] = useState<number>()
   const [error, setError] = useState('')
   const [ordering, setOrdering] = useState(false)
+  const [nameDialog, setNameDialog] = useState<{ id?: number; name: string } | null>(null)
+  const [deleteList, setDeleteList] = useState<number | null>(null)
   const queryClient = useQueryClient()
   const listQuery = useQuery({
     queryKey: ['watchlists'],
@@ -40,8 +44,7 @@ export default function ChartWorkspace() {
   }
 
   function createList() {
-    const name = window.prompt('新自选列表名称')?.trim()
-    if (name) void change('', 'POST', { name })
+    setNameDialog({ name: '' })
   }
 
   function addSymbol(value: string) {
@@ -53,7 +56,7 @@ export default function ChartWorkspace() {
   }
 
   return (
-    <div className="flex-1 flex flex-col bg-[#f5f6f9] text-slate-700">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#f5f6f9] text-slate-700">
       <Toolbar period={period} onPeriodChange={setPeriod} onSearch={() => setSearchOpen(true)} />
       <div className="relative flex min-h-0 flex-1">
         <WatchlistContextMenu
@@ -77,12 +80,8 @@ export default function ChartWorkspace() {
           activeListId={selectedListId}
           onListSelect={setActiveListId}
           onCreateList={createList}
-          onRenameList={(id, name) => {
-            if (name.trim()) void change(`/${id}`, 'PATCH', { name: name.trim() })
-          }}
-          onDeleteList={(id) => {
-            if (window.confirm('删除这个自选列表及其合约？')) void change(`/${id}`, 'DELETE')
-          }}
+          onRenameList={(id, name) => setNameDialog({ id, name })}
+          onDeleteList={setDeleteList}
           onMove={(from, to, value) =>
             void change(`/${from}/move`, 'POST', { symbol: value, target_list_id: to })
           }
@@ -111,6 +110,31 @@ export default function ChartWorkspace() {
         onSelect={addSymbol}
         contracts={contracts}
         symbol={symbol}
+      />
+      {nameDialog && (
+        <WatchlistNameDialog
+          initialName={nameDialog.name}
+          editing={nameDialog.id !== undefined}
+          onClose={() => setNameDialog(null)}
+          onSave={(name) => {
+            void change(
+              nameDialog.id === undefined ? '' : `/${nameDialog.id}`,
+              nameDialog.id === undefined ? 'POST' : 'PATCH',
+              { name },
+            )
+            setNameDialog(null)
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={deleteList !== null}
+        title="删除自选列表"
+        description="确定删除这个自选列表及其中的合约吗？"
+        onClose={() => setDeleteList(null)}
+        onConfirm={() => {
+          if (deleteList !== null) void change(`/${deleteList}`, 'DELETE')
+          setDeleteList(null)
+        }}
       />
     </div>
   )

@@ -42,6 +42,10 @@ async function fetchKlines(
 type Props = { symbol: string; interval: number }
 
 export default function ChartPane({ symbol, interval }: Props) {
+  return <ChartPaneContent key={`${symbol}-${interval}`} symbol={symbol} interval={interval} />
+}
+
+function ChartPaneContent({ symbol, interval }: Props) {
   const [live, setLive] = useState<KlineChartData | null>(null)
   const [status, setStatus] = useState('连接中')
   const [price, setPrice] = useState<number | null>(null)
@@ -49,15 +53,14 @@ export default function ChartPane({ symbol, interval }: Props) {
     queryKey: ['klines', symbol, interval, 200],
     queryFn: ({ signal }) => fetchKlines(symbol, interval, signal),
   })
+  const hasData = Boolean(query.data?.length)
+  const refetch = query.refetch
   useEffect(() => {
-    setLive(null)
-    setPrice(null)
-    if (!query.data?.length) return
+    if (!hasData) return
     let stopped = false
     let socket: WebSocket | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     function connect() {
-      setStatus('连接中')
       const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:'
       socket = new WebSocket(
         `${scheme}//${location.host}/api/v1/futures/stream?symbol=${encodeURIComponent(symbol)}&interval_seconds=${interval}`,
@@ -90,7 +93,7 @@ export default function ChartPane({ symbol, interval }: Props) {
             setStatus('实时更新')
           } else {
             setLive(null)
-            void query.refetch()
+            void refetch()
           }
         }
       }
@@ -107,7 +110,7 @@ export default function ChartPane({ symbol, interval }: Props) {
       if (timer) clearTimeout(timer)
       socket?.close()
     }
-  }, [symbol, interval, Boolean(query.data?.length)])
+  }, [symbol, interval, hasData, refetch])
   const candleMap = new Map((query.data ?? []).map((candle) => [Number(candle.time), candle]))
   if (live) candleMap.set(Number(live.time), live)
   const candles = [...candleMap.entries()].sort(([a], [b]) => a - b).map(([, candle]) => candle)

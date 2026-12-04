@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Checkbox, CheckboxGroup } from '@radix-ui/themes'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Checkbox, CheckboxGroup, TextField } from '@radix-ui/themes'
+import ConfirmDialog from '../components/ConfirmDialog'
 
 type Contract = { symbol: string; count: number; first: string; last: string }
 type Watchlist = { id: number; name: string; symbols: string[] }
@@ -21,34 +23,33 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 export default function DataManagement() {
   const [symbol, setSymbol] = useState('')
   const [dataLength, setDataLength] = useState(1000)
-  const [contracts, setContracts] = useState<Contract[]>([])
-  const [lists, setLists] = useState<Watchlist[]>([])
+  const dataQuery = useQuery({
+    queryKey: ['market-data-management'],
+    queryFn: async () => {
+      const [contracts, lists] = await Promise.all([
+        request<Contract[]>('/contracts'),
+        request<Watchlist[]>('/watchlist-contracts'),
+      ])
+      return { contracts, lists }
+    },
+  })
+  const contracts = dataQuery.data?.contracts ?? []
+  const lists = dataQuery.data?.lists ?? []
   const [selectedLists, setSelectedLists] = useState<number[]>([])
   const [selectedSymbols, setSelectedSymbols] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [deleteSymbol, setDeleteSymbol] = useState<string | null>(null)
 
   async function refresh() {
-    const [saved, available] = await Promise.all([
-      request<Contract[]>('/contracts'),
-      request<Watchlist[]>('/watchlist-contracts'),
-    ])
-    setContracts(saved)
-    setLists(available)
+    await dataQuery.refetch({ throwOnError: true })
   }
-  useEffect(() => {
-    void refresh().catch((err: Error) => setError(err.message))
-  }, [])
-  const availableSymbols = useMemo(
-    () =>
-      [
-        ...new Set(
-          lists.filter((list) => selectedLists.includes(list.id)).flatMap((list) => list.symbols),
-        ),
-      ].sort(),
-    [lists, selectedLists],
-  )
+  const availableSymbols = [
+    ...new Set(
+      lists.filter((list) => selectedLists.includes(list.id)).flatMap((list) => list.symbols),
+    ),
+  ].sort()
   const activeSelection = selectedSymbols.filter((value) => availableSymbols.includes(value))
 
   function toggleList(list: Watchlist, checked: boolean) {
@@ -93,7 +94,6 @@ export default function DataManagement() {
     }
   }
   async function remove(value: string) {
-    if (!window.confirm(`删除 ${value} 的全部 5 分钟 K 线？`)) return
     setBusy(true)
     setError('')
     setMessage('')
@@ -170,7 +170,7 @@ export default function DataManagement() {
         <CheckboxGroup.Root
           value={activeSelection}
           onValueChange={setSelectedSymbols}
-          className="mt-4 !flex-row flex-wrap !gap-4"
+          className="mt-4 flex-row! flex-wrap gap-4!"
           aria-label="选择要同步的合约"
         >
           {availableSymbols.map((value) => (
@@ -213,24 +213,24 @@ export default function DataManagement() {
       >
         <label className="text-sm font-medium">
           单个合约
-          <input
+          <TextField.Root
             required
             value={symbol}
             onChange={(event) => setSymbol(event.target.value)}
             placeholder="例如 DCE.jm2701"
-            className="mt-2 w-full rounded-md border border-slate-300 px-3 py-2"
+            className="mt-2"
           />
         </label>
         <label className="text-sm font-medium">
           获取最近条数（单个及批量）
-          <input
+          <TextField.Root
             required
             type="number"
             min={1}
             max={10000}
             value={dataLength}
             onChange={(event) => setDataLength(Number(event.target.value))}
-            className="mt-2 w-full rounded-md border border-slate-300 px-3 py-2"
+            className="mt-2"
           />
         </label>
         <button
@@ -245,9 +245,9 @@ export default function DataManagement() {
           {message}
         </p>
       )}
-      {error && (
+      {(error || dataQuery.error) && (
         <p role="alert" className="mt-4 text-sm text-red-700">
-          {error}
+          {error || (dataQuery.error instanceof Error ? dataQuery.error.message : '加载失败。')}
         </p>
       )}
       <section className="mt-10">
@@ -287,7 +287,7 @@ export default function DataManagement() {
                     </button>
                     <button
                       disabled={busy}
-                      onClick={() => void remove(item.symbol)}
+                      onClick={() => setDeleteSymbol(item.symbol)}
                       className="text-red-700 hover:underline disabled:opacity-50"
                     >
                       删除
@@ -300,6 +300,16 @@ export default function DataManagement() {
           {!contracts.length && <p className="p-6 text-sm text-slate-500">暂无已同步数据。</p>}
         </div>
       </section>
+      <ConfirmDialog
+        open={deleteSymbol !== null}
+        title="删除 K 线数据"
+        description={`确定删除 ${deleteSymbol ?? ''} 的全部 5 分钟 K 线吗？`}
+        onClose={() => setDeleteSymbol(null)}
+        onConfirm={() => {
+          if (deleteSymbol !== null) void remove(deleteSymbol)
+          setDeleteSymbol(null)
+        }}
+      />
     </main>
   )
 }
