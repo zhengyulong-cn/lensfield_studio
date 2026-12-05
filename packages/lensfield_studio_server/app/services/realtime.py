@@ -18,6 +18,24 @@ from app.services.data_provider.tqsdk_provider.tqsdk_client import TqSdkClientMa
 logger = logging.getLogger(__name__)
 
 
+def in_trading_session(timestamp, sessions):
+    seconds = timestamp.hour * 3600 + timestamp.minute * 60 + timestamp.second
+    for start, end in sessions:
+        try:
+            def to_seconds(value):
+                hour, minute, second = (int(part) for part in value.split(":"))
+                return hour * 3600 + minute * 60 + second
+
+            first, last = to_seconds(start), to_seconds(end)
+            if last < first:
+                last += 86400
+            if first <= seconds < last or first <= seconds + 86400 < last:
+                return True
+        except (ValueError, AttributeError, TypeError):
+            continue
+    return False
+
+
 class RealtimeService:
     def __init__(self, session_factory, redis):
         self.session_factory, self.redis = session_factory, redis
@@ -88,9 +106,11 @@ class RealtimeService:
             with manager.session() as api:
                 serials = {}
                 last_ids = {}
+                quotes = {}
                 while not self.stop_event.is_set():
                     for symbol in list(self.symbols - serials.keys()):
                         try:
+                            quotes[symbol] = api.get_quote(symbol)
                             serial = api.get_tick_serial(symbol, data_length=1000)
                             serials[symbol] = serial
                             last_ids[symbol] = int(serial.iloc[-1]["id"])
@@ -110,7 +130,9 @@ class RealtimeService:
                             price = float(row["last_price"])
                             if not math.isfinite(price) or price <= 0:
                                 continue
-                            self._emit({"type": "tick", "symbol": symbol, "id": tick_id, "datetime": int(row["datetime"]), "last_price": price, "volume": float(row["volume"]), "open_interest": float(row["open_interest"])})
+                            trading_time = quotes[symbol].trading_time
+                            sessions = list(trading_time.day) + list(trading_time.night)
+                            self._emit({"type": "tick", "symbol": symbol, "id": tick_id, "datetime": int(row["datetime"]), "last_price": price, "volume": float(row["volume"]), "open_interest": float(row["open_interest"]), "sessions": sessions})
         except Exception:
             logger.exception("Tick collector stopped")
         finally:
@@ -161,9 +183,12 @@ class RealtimeService:
             await self._broadcast(event)
             return
         timestamp = datetime.fromtimestamp(event["datetime"] / 1e9, timezone.utc).astimezone(BEIJING)
+        sessions = event.pop("sessions", [])
         event["time"] = timestamp.isoformat()
         await self.redis.set(f"market:tqsdk:tick:last:{symbol}", json.dumps(event, allow_nan=False))
         await self._broadcast(event)
+        if not in_trading_session(timestamp, sessions):
+            return
         start = timestamp.replace(minute=timestamp.minute // 5 * 5, second=0, microsecond=0)
         previous = self.last_ticks.get(symbol)
         self.last_ticks[symbol] = (start, event["volume"], self.generation.get(symbol, 0))

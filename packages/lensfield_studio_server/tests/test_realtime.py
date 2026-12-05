@@ -23,7 +23,7 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
 
         async def tick(symbol, minutes, price, volume):
             timestamp = start + timedelta(minutes=minutes)
-            await service._process({"type": "tick", "symbol": symbol, "id": minutes, "datetime": int(timestamp.timestamp() * 1_000_000_000), "last_price": price, "volume": volume, "open_interest": 42})
+            await service._process({"type": "tick", "symbol": symbol, "id": minutes, "datetime": int(timestamp.timestamp() * 1_000_000_000), "last_price": price, "volume": volume, "open_interest": 42, "sessions": [["21:00:00", "23:00:00"]]})
 
         await tick("DCE.a", 0, 10, 100)
         await tick("DCE.b", 0, 20, 200)
@@ -39,6 +39,20 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("DCE.b", service.bars)
         self.assertIn("market:tqsdk:tick:last:DCE.a", redis.values)
         self.assertIn("market:tqsdk:tick:last:DCE.b", redis.values)
+
+    async def test_auction_does_not_create_opening_time_bar(self):
+        service = RealtimeService(None, RedisStub())
+        service._persist = AsyncMock()
+        zone = timezone(timedelta(hours=8))
+        async def tick(hour, minute):
+            timestamp = datetime(2026, 12, 4, hour, minute, tzinfo=zone)
+            await service._process({"type": "tick", "symbol": "DCE.jm2701", "id": minute, "datetime": int(timestamp.timestamp() * 1_000_000_000), "last_price": 100, "volume": 1, "open_interest": 2, "sessions": [["21:00:00", "23:00:00"]]})
+        await tick(20, 59)
+        self.assertNotIn("DCE.jm2701", service.bars)
+        await tick(21, 0)
+        await tick(21, 5)
+        service._persist.assert_awaited_once()
+        self.assertEqual(service._bar_data(service._persist.await_args.args[1])["date_time"], "2026-12-04T21:05:00+08:00")
 
 
 if __name__ == "__main__":

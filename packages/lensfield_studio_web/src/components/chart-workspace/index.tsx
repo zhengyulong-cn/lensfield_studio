@@ -8,6 +8,7 @@ import type { Contract } from './Sidebar'
 import Toolbar from './Toolbar'
 import WatchlistContextMenu from './WatchlistContextMenu'
 import WatchlistNameDialog from './WatchlistNameDialog'
+import SignalScannerDialog from './SignalScannerDialog'
 import { watchlistRequest } from './watchlists'
 import type { Watchlist } from './watchlists'
 
@@ -17,6 +18,7 @@ export default function ChartWorkspace() {
   const [period, setPeriod] = useState(300)
   const [watchlistOpen, setWatchlistOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
   const [activeListId, setActiveListId] = useState<number>()
   const [error, setError] = useState('')
   const [ordering, setOrdering] = useState(false)
@@ -57,7 +59,12 @@ export default function ChartWorkspace() {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#f5f6f9] text-slate-700">
-      <Toolbar period={period} onPeriodChange={setPeriod} onSearch={() => setSearchOpen(true)} />
+      <Toolbar
+        period={period}
+        onPeriodChange={setPeriod}
+        onSearch={() => setSearchOpen(true)}
+        onScan={() => setScanOpen(true)}
+      />
       <div className="relative flex min-h-0 flex-1">
         <WatchlistContextMenu
           lists={lists}
@@ -110,6 +117,12 @@ export default function ChartWorkspace() {
         onSelect={addSymbol}
         contracts={contracts}
         symbol={symbol}
+      />
+      <SignalScannerDialog
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        lists={lists}
+        initialListId={selectedListId}
       />
       {nameDialog && (
         <WatchlistNameDialog

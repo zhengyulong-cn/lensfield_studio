@@ -25,3 +25,8 @@ async def exists(session: AsyncSession, list_id: int) -> bool:
 async def get_selected_symbols(session: AsyncSession, list_ids: list[int]) -> list[str]:
     rows = (await session.execute(select(watchlists.c.symbols).where(watchlists.c.id.in_(list_ids)))).scalars().all()
     return sorted({symbol for symbols in rows for symbol in (symbols or [])})
+
+
+async def get_watchlist_symbols(session: AsyncSession, list_id: int) -> list[str] | None:
+    row = (await session.execute(select(watchlists.c.symbols).where(watchlists.c.id == list_id))).scalar_one_or_none()
+    return None if row is None else list(row or [])

@@ -4,9 +4,10 @@ type Props = {
   period: number
   onPeriodChange: (period: number) => void
   onSearch: () => void
+  onScan: () => void
 }
 
-export default function Toolbar({ period, onPeriodChange, onSearch }: Props) {
+export default function Toolbar({ period, onPeriodChange, onSearch, onScan }: Props) {
   const controlClass =
     'rounded p-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 cursor-pointer'
 
@@ -43,6 +44,13 @@ export default function Toolbar({ period, onPeriodChange, onSearch }: Props) {
           </button>
         ))}
       </div>
+      <button
+        type="button"
+        onClick={onScan}
+        className="ml-auto shrink-0 rounded px-3 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+      >
+        技术信号扫描
+      </button>
     </div>
   )
 }
