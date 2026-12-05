@@ -14,7 +14,16 @@ import type { Watchlist } from './watchlists'
 
 export default function ChartWorkspace() {
   const [symbol, setSymbol] = useState('DCE.jm2701')
-  const [contracts] = useState<Contract[]>([])
+  const contractsQuery = useQuery({
+    queryKey: ['futures-contracts'],
+    queryFn: async ({ signal }): Promise<Contract[]> => {
+      const response = await fetch('/api/v1/futures/contracts', { signal })
+      if (!response.ok) throw new Error('获取合约列表失败')
+      return response.json()
+    },
+    staleTime: 5 * 60 * 1000,
+  })
+  const contracts = contractsQuery.data ?? []
   const [period, setPeriod] = useState(300)
   const [watchlistOpen, setWatchlistOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -96,10 +105,14 @@ export default function ChartWorkspace() {
             void change(`/${id}/items/${encodeURIComponent(value)}`, 'DELETE')
           }
           ordering={ordering}
-          onReorder={async (id, symbols) => {
+          onReorder={async (id, movedSymbol, targetIndex) => {
+            console.log("onReorder", id, movedSymbol, targetIndex)
             setOrdering(true)
             try {
-              await change(`/${id}/order`, 'PUT', { symbols })
+              await change(`/${id}/move`, 'POST', {
+                symbol: movedSymbol,
+                target_index: targetIndex,
+              })
             } finally {
               setOrdering(false)
             }

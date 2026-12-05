@@ -11,6 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@dnd-kit/react": "^0.5.3",
     "@radix-ui/react-context-menu": "^2.4.1",
     "@radix-ui/themes": "^3.3.0",
     "@tailwindcss/vite": "^4.3.5",

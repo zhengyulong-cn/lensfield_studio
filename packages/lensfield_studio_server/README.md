@@ -12,7 +12,7 @@ MySQL 和 Redis 的连接参数见 `.env.example`。在宿主机运行后端时�
 
 数据服务通过 `request.app.state.data_provider` 获取，调用 `get_kline_data(symbol, interval_seconds, data_length=200)` 返回 `list[KlineData]`。在 `.env` 中设置 `TQSDK_USERNAME` 和 `TQSDK_PASSWORD`；首次调用时才连接 TqSdk，应用关闭时释放连接。可通过 `source` 参数选择已注册的数据源，目前只注册了 `tqsdk`。
 
-`GET /api/v1/futures/contracts` 通过 `DataProvider.get_active_futures()` 返回国内六家交易所未到期的期货合约代码列表，例如 `["SHFE.cu2701", "DCE.jm2701"]`。这里“活跃”指未到期，不按成交量或持仓量筛选。
+在数据管理页面点击“同步合约列表”调用 `POST /api/v1/futures/contracts/sync`，从天勤同步国内六家交易所未到期期货，每批最多查询 50 个合约。列表保存在 `future_instruments` 表，失败时保留原有数据；`GET /api/v1/futures/contracts` 从数据库读取已同步的未到期合约，包含 `symbol`、`exchange`、`contract` 和 `name`。首次部署执行 `uv run python -m app.init_db` 建表后需手动同步。这里“活跃”指同步时未到期，不按成交量或持仓量筛选，状态需重新同步才能更新。
 
 该方法是阻塞调用，在异步路由中请使用 `await run_in_threadpool(provider.get_kline_data, symbol, interval_seconds, data_length)`。返回值是快照，当前没有持续驱动行情更新的订阅循环，不保证重复调用取得实时行情。独立脚本可自行创建 `DataProvider()` 并在使用结束后调用 `close()`。
 

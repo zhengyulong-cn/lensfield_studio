@@ -39,11 +39,8 @@ class Symbol(BaseModel):
 
 
 class MoveSymbol(Symbol):
-    target_list_id: int = Field(gt=0)
-
-
-class Reorder(BaseModel):
-    symbols: list[str]
+    target_list_id: int | None = Field(default=None, gt=0)
+    target_index: int | None = Field(default=None, ge=0)
 
 
 async def lock_list(session: AsyncSession, list_id: int):
@@ -117,7 +114,22 @@ async def delete_item(list_id: int, symbol: str, session: Session):
 
 @router.post("/{list_id}/move")
 async def move_item(list_id: int, body: MoveSymbol, session: Session):
-    if list_id == body.target_list_id:
+    if body.target_list_id is None and body.target_index is None:
+        raise HTTPException(422, "需要提供目标列表或目标位置")
+    if body.target_list_id is None or body.target_list_id == list_id:
+        row = await lock_list(session, list_id)
+        symbols = list(row["symbols"])
+        if body.symbol not in symbols:
+            raise HTTPException(404, "合约不在列表中")
+        target_index = min(body.target_index if body.target_index is not None else len(symbols) - 1, len(symbols) - 1)
+        current_index = symbols.index(body.symbol)
+        symbols.pop(current_index)
+        symbols.insert(target_index, body.symbol)
+        await session.execute(update(watchlists).where(watchlists.c.id == list_id).values(symbols=symbols))
+        await session.commit()
+        return {"symbol": body.symbol, "list_id": list_id, "target_index": target_index, "symbols": symbols}
+    target_list_id = body.target_list_id
+    if target_list_id is None:
         raise HTTPException(400, "目标列表不能与原列表相同")
     ids = sorted((list_id, body.target_list_id))
     locked = (await session.execute(select(watchlists).where(watchlists.c.id.in_(ids)).order_by(watchlists.c.id).with_for_update())).mappings().all()
@@ -131,17 +143,9 @@ async def move_item(list_id: int, body: MoveSymbol, session: Session):
     if body.symbol in target:
         raise HTTPException(409, "目标列表中已有该合约")
     await session.execute(update(watchlists).where(watchlists.c.id == list_id).values(symbols=[item for item in source if item != body.symbol]))
-    await session.execute(update(watchlists).where(watchlists.c.id == body.target_list_id).values(symbols=[*target, body.symbol]))
+    target_index = min(body.target_index if body.target_index is not None else len(target), len(target))
+    next_target = list(target)
+    next_target.insert(target_index, body.symbol)
+    await session.execute(update(watchlists).where(watchlists.c.id == target_list_id).values(symbols=next_target))
     await session.commit()
-    return {"symbol": body.symbol, "target_list_id": body.target_list_id}
-
-
-@router.put("/{list_id}/order")
-async def reorder_items(list_id: int, body: Reorder, session: Session):
-    row = await lock_list(session, list_id)
-    current = row["symbols"]
-    if len(body.symbols) != len(current) or len(set(body.symbols)) != len(current) or set(body.symbols) != set(current):
-        raise HTTPException(409, "列表内容已变化，请刷新后重试")
-    await session.execute(update(watchlists).where(watchlists.c.id == list_id).values(symbols=body.symbols))
-    await session.commit()
-    return {"symbols": body.symbols}
+    return {"symbol": body.symbol, "target_list_id": target_list_id, "target_index": target_index, "symbols": next_target}

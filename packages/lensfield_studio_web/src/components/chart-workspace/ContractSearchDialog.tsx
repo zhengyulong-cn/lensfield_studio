@@ -1,13 +1,16 @@
 import { Dialog, TextField } from '@radix-ui/themes'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { useState } from 'react'
 import type { Contract } from './Sidebar'
 
-async function fetchContracts({ signal }: { signal: AbortSignal }): Promise<string[]> {
+type ActiveContract = { symbol: string; exchange: string; contract: string; name: string }
+
+async function fetchContracts({ signal }: { signal: AbortSignal }): Promise<ActiveContract[]> {
   const response = await fetch('/api/v1/futures/contracts', { signal })
   if (!response.ok) throw new Error('获取合约列表失败')
   const data: unknown = await response.json()
-  if (!Array.isArray(data) || !data.every((item) => typeof item === 'string'))
+  if (!Array.isArray(data) || !data.every((item) => item && typeof item === 'object' && typeof item.symbol === 'string'))
     throw new Error('合约列表格式不正确')
   return data
 }
@@ -35,7 +38,7 @@ export default function ContractSearchDialog({
     enabled: open,
     staleTime: 5 * 60 * 1000,
   })
-  const results = term ? (query.data ?? []).filter((code) => code.toLowerCase().includes(term)) : []
+  const results = term ? (query.data ?? []).filter((item) => `${item.symbol} ${item.name}`.toLowerCase().includes(term)) : []
 
   function close() {
     setSearch('')
@@ -55,7 +58,7 @@ export default function ContractSearchDialog({
         className="contract-search-dialog flex max-h-[min(36rem,75vh)] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-slate-900/10"
       >
         <div className="flex items-center justify-between px-5 pt-5 pb-3">
-          <Dialog.Title className="!mb-0 text-base font-semibold text-slate-900">
+          <Dialog.Title className="mb-0! text-base font-semibold text-slate-900">
             搜索合约
           </Dialog.Title>
           <button
@@ -101,14 +104,18 @@ export default function ContractSearchDialog({
               </button>
             </div>
           )}
-          {query.data && !term && (
+          {query.data && query.data.length === 0 && (
+            <p className="px-5 py-5 text-sm text-slate-500">暂无合约数据，请前往 <Link to="/data" onClick={close} className="text-indigo-700 underline">数据管理</Link> 同步合约列表。</p>
+          )}
+          {query.data && query.data.length > 0 && !term && (
             <p className="px-5 py-5 text-sm text-slate-500">输入合约代码，查找并切换图表。</p>
           )}
           {query.data && term && results.length === 0 && (
             <p className="px-5 py-5 text-sm text-slate-500">没有找到匹配的合约</p>
           )}
-          {results.map((code) => {
-            const name = contracts.find((item) => item.symbol === code)?.name
+          {results.map((contract) => {
+            const code = contract.symbol
+            const name = contract.name || contracts.find((item) => item.symbol === code)?.name
             return (
               <button
                 key={code}

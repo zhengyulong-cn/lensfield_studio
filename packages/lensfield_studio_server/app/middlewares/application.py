@@ -1,4 +1,5 @@
 import logging
+import asyncio
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
 from fastapi import FastAPI
@@ -19,6 +20,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("Starting application")
     async with infrastructure_lifespan(app):
         app.state.data_provider = DataProvider()
+        app.state.instrument_sync_lock = asyncio.Lock()
         app.state.realtime = RealtimeService(app.state.mysql_session_factory, app.state.redis)
         try:
             await app.state.realtime.start()

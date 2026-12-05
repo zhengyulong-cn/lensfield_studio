@@ -67,7 +67,7 @@ function ChartPaneContent({ symbol, interval }: Props) {
       )
       socket.onmessage = (event) => {
         const message = JSON.parse(event.data)
-        if (message.type === 'tick') setPrice(message.last_price)
+        if (message.type === 'tick' || message.type === 'quote') setPrice(message.last_price)
         if (message.type === 'status') {
           if (
             message.status === 'gap' ||

@@ -100,6 +100,22 @@ class RealtimeService:
                 self.queue.put_nowait({"type": "status", "status": "disconnected"})
         self.loop.call_soon_threadsafe(enqueue)
 
+    @staticmethod
+    def _quote_snapshot(symbol, quote):
+        price = quote.last_price
+        if not isinstance(price, (int, float)) or not math.isfinite(price) or price <= 0 or not quote.datetime:
+            return None
+        pre_close = quote.pre_close
+        if not isinstance(pre_close, (int, float)) or not math.isfinite(pre_close) or pre_close <= 0:
+            pre_close = None
+        try:
+            timestamp = datetime.fromisoformat(quote.datetime)
+        except (TypeError, ValueError):
+            return None
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=BEIJING)
+        return {"type": "quote", "symbol": symbol, "last_price": price, "pre_close": pre_close, "time": timestamp.isoformat()}
+
     def _collect(self):
         manager = TqSdkClientManager()
         try:
@@ -115,12 +131,19 @@ class RealtimeService:
                             serials[symbol] = serial
                             last_ids[symbol] = int(serial.iloc[-1]["id"])
                             self._emit({"type": "status", "symbol": symbol, "status": "waiting_boundary"})
+                            snapshot = self._quote_snapshot(symbol, quotes[symbol])
+                            if snapshot:
+                                self._emit(snapshot)
                         except Exception:
                             logger.exception("Tick subscription failed for %s", symbol)
                     api.wait_update(deadline=time.time() + 1)
                     for symbol, serial in serials.items():
                         if symbol not in self.symbols:
                             continue
+                        if api.is_changing(quotes[symbol], ["last_price", "pre_close", "datetime"]):
+                            snapshot = self._quote_snapshot(symbol, quotes[symbol])
+                            if snapshot:
+                                self._emit(snapshot)
                         rows = serial[serial["id"] > last_ids[symbol]]
                         for _, row in rows.iterrows():
                             tick_id = int(row["id"])
@@ -132,7 +155,10 @@ class RealtimeService:
                                 continue
                             trading_time = quotes[symbol].trading_time
                             sessions = list(trading_time.day) + list(trading_time.night)
-                            self._emit({"type": "tick", "symbol": symbol, "id": tick_id, "datetime": int(row["datetime"]), "last_price": price, "volume": float(row["volume"]), "open_interest": float(row["open_interest"]), "sessions": sessions})
+                            pre_close = quotes[symbol].pre_close
+                            if not isinstance(pre_close, (int, float)) or not math.isfinite(pre_close) or pre_close <= 0:
+                                pre_close = None
+                            self._emit({"type": "tick", "symbol": symbol, "id": tick_id, "datetime": int(row["datetime"]), "last_price": price, "pre_close": pre_close, "volume": float(row["volume"]), "open_interest": float(row["open_interest"]), "sessions": sessions})
         except Exception:
             logger.exception("Tick collector stopped")
         finally:
@@ -180,6 +206,10 @@ class RealtimeService:
             else:
                 self.bars.clear()
                 self.last_ticks.clear()
+            await self._broadcast(event)
+            return
+        if event["type"] == "quote":
+            await self.redis.set(f"market:tqsdk:quote:last:{symbol}", json.dumps(event, allow_nan=False))
             await self._broadcast(event)
             return
         timestamp = datetime.fromtimestamp(event["datetime"] / 1e9, timezone.utc).astimezone(BEIJING)

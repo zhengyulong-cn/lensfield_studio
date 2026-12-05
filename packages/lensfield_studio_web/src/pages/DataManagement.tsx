@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Checkbox, CheckboxGroup, TextField } from '@radix-ui/themes'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Button, Checkbox, CheckboxGroup, TextField } from '@radix-ui/themes'
 import ConfirmDialog from '../components/ConfirmDialog'
 
 type Contract = { symbol: string; count: number; first: string; last: string }
@@ -21,6 +21,18 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export default function DataManagement() {
+  const queryClient = useQueryClient()
+  const instrumentSync = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/v1/futures/contracts/sync', { method: 'POST' })
+      if (!response.ok) {
+        const body = await response.json().catch(() => null)
+        throw new Error(typeof body?.message === 'string' ? body.message : '合约同步失败')
+      }
+      return response.json() as Promise<{ synced: number }>
+    },
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['futures-contracts'] }) },
+  })
   const [symbol, setSymbol] = useState('')
   const [dataLength, setDataLength] = useState(1000)
   const dataQuery = useQuery({
@@ -134,10 +146,19 @@ export default function DataManagement() {
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-12">
       <p className="text-xs font-semibold tracking-widest text-teal-700">MARKET DATA</p>
-      <h1 className="mt-3 text-3xl font-semibold tracking-tight">K线数据管理</h1>
+      <h1 className="mt-3 text-3xl font-semibold tracking-tight">数据管理</h1>
       <p className="mt-3 text-sm text-slate-500">
         按合约同步最近的 5 分钟 K 线，重复同步会更新已有数据。
       </p>
+      <section className="mt-8 rounded-xl border border-slate-200 p-6">
+        <h2 className="text-lg font-semibold">合约列表同步</h2>
+        <p className="mt-2 text-sm text-slate-500">从天勤更新未到期的期货合约及名称，供搜索和自选列表使用。</p>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button type="button" disabled={instrumentSync.isPending} onClick={() => instrumentSync.mutate()}>{instrumentSync.isPending ? '同步中…' : '同步合约列表'}</Button>
+          {instrumentSync.isSuccess && <span role="status" className="text-sm text-teal-700">已同步 {instrumentSync.data.synced} 个合约</span>}
+          {instrumentSync.isError && <span role="alert" className="text-sm text-red-700">{instrumentSync.error.message}</span>}
+        </div>
+      </section>
       <section className="mt-8 rounded-xl border border-slate-200 p-6">
         <h2 className="text-lg font-semibold">批量同步自选合约</h2>
         <p className="mt-2 text-sm text-slate-500">

@@ -1,4 +1,6 @@
 import unittest
+import json
+from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
@@ -14,6 +16,17 @@ class RedisStub:
 
 
 class RealtimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_quote_snapshot_is_saved_and_broadcast(self):
+        service = RealtimeService(None, RedisStub())
+        queue = __import__('asyncio').Queue()
+        service.listeners['DCE.jm2701'] = {queue}
+        quote = SimpleNamespace(last_price=105.0, pre_close=100.0, datetime='2026-12-04 15:00:00.000000')
+        snapshot = service._quote_snapshot('DCE.jm2701', quote)
+        await service._process(snapshot)
+        self.assertEqual((await queue.get())['pre_close'], 100.0)
+        saved = json.loads(service.redis.values['market:tqsdk:quote:last:DCE.jm2701'])
+        self.assertEqual(saved['time'], '2026-12-04T15:00:00+08:00')
+
     async def test_multiple_symbols_and_gap_do_not_mix_bars(self):
         redis = RedisStub()
         service = RealtimeService(None, redis)
@@ -53,6 +66,14 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
         await tick(21, 5)
         service._persist.assert_awaited_once()
         self.assertEqual(service._bar_data(service._persist.await_args.args[1])["date_time"], "2026-12-04T21:05:00+08:00")
+
+    async def test_tick_snapshot_preserves_previous_close(self):
+        redis = RedisStub()
+        service = RealtimeService(None, redis)
+        timestamp = datetime(2026, 12, 4, 21, 1, tzinfo=timezone(timedelta(hours=8)))
+        await service._process({"type": "tick", "symbol": "DCE.jm2701", "id": 1, "datetime": int(timestamp.timestamp() * 1_000_000_000), "last_price": 105, "pre_close": 100, "volume": 1, "open_interest": 2, "sessions": [["21:00:00", "23:00:00"]]})
+        saved = json.loads(redis.values["market:tqsdk:tick:last:DCE.jm2701"])
+        self.assertEqual(saved["pre_close"], 100)
 
 
 if __name__ == "__main__":

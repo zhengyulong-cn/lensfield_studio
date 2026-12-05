@@ -20,7 +20,7 @@ class TqSdkProvider:
         self._lock = Lock()
         self._closed = False
 
-    def get_active_futures(self) -> list[str]:
+    def get_active_futures(self) -> list[dict[str, str]]:
         """Return non-expired futures symbols on domestic exchanges."""
         with self._lock:
             if self._closed:
@@ -28,13 +28,25 @@ class TqSdkProvider:
             future = self._executor.submit(self._fetch_active_futures)
         return future.result()
 
-    def _fetch_active_futures(self) -> list[str]:
+    def _fetch_active_futures(self) -> list[dict[str, str]]:
         with self._manager.session() as api:
-            return list(api.query_quotes(
+            symbols = list(api.query_quotes(
                 ins_class=["FUTURE"],
                 exchange_id=list(DOMESTIC_FUTURE_EXCHANGE_CODES),
                 expired=False,
             ))
+            if not symbols:
+                return []
+            names = {}
+            for offset in range(0, len(symbols), 50):
+                info = api.query_symbol_info(symbols[offset:offset + 50])
+                names.update({row["instrument_id"]: row["instrument_name"] for _, row in info.iterrows()})
+            result = []
+            for symbol in symbols:
+                exchange, _, contract = symbol.partition(".")
+                name = names.get(symbol)
+                result.append({"symbol": symbol, "exchange": exchange, "contract": contract, "name": name if isinstance(name, str) and name.strip() else symbol})
+            return result
 
     def get_kline_data(
         self,

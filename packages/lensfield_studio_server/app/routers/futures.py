@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query, Request, Depends, HTTPException, WebSocket
 from fastapi.encoders import jsonable_encoder
 import asyncio
 import json
+import logging
 from datetime import datetime
 from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,8 +15,10 @@ from app.services.data_provider.data_models import KlineData
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.kline_repository import get_aggregation_klines, get_klines as get_stored_klines, split_symbol
 from app.services.kline_aggregation import aggregate_by_count
+from app.infrastructure.future_instrument_repository import list_instruments, replace_active_instruments
 
 router = APIRouter(prefix="/futures", tags=["futures"])
+logger = logging.getLogger(__name__)
 
 
 async def _live_period_data(websocket: WebSocket, symbol: str, interval_seconds: int, payload: dict) -> dict | None:
@@ -60,7 +63,9 @@ async def stream_futures(websocket: WebSocket, symbol: str, interval_seconds: in
     service.listeners.setdefault(symbol, set()).add(queue)
     receiver = asyncio.create_task(websocket.receive())
     try:
-        latest = await service.redis.get(f"market:tqsdk:tick:last:{symbol}")
+        latest = await service.redis.get(f"market:tqsdk:quote:last:{symbol}")
+        if not latest:
+            latest = await service.redis.get(f"market:tqsdk:tick:last:{symbol}")
         if latest:
             await websocket.send_json(json.loads(latest))
         state = "sync_required" if symbol not in service.symbols else "waiting_boundary" if service.thread and service.thread.is_alive() else "disconnected"
@@ -109,9 +114,23 @@ def _data_provider(request: Request) -> DataProvider:
         raise RuntimeError("Data provider is not initialized") from exc
 
 
-@router.get("/contracts", summary="获取未到期的国内期货合约")
-async def get_active_futures(request: Request) -> list[str]:
-    return await run_in_threadpool(_data_provider(request).get_active_futures)
+@router.get("/contracts", summary="读取已同步的期货合约")
+async def get_active_futures(session: AsyncSession = Depends(get_mysql_session)) -> list[dict[str, str]]:
+    return await list_instruments(session)
+
+
+@router.post("/contracts/sync", summary="同步期货合约信息")
+async def sync_futures(request: Request, session: AsyncSession = Depends(get_mysql_session)) -> dict[str, int]:
+    async with request.app.state.instrument_sync_lock:
+        try:
+            instruments = await run_in_threadpool(_data_provider(request).get_active_futures)
+            await replace_active_instruments(session, instruments)
+            await session.commit()
+        except Exception as exc:
+            await session.rollback()
+            logger.exception("Failed to synchronize futures instruments")
+            raise HTTPException(502, "合约同步失败，请检查天勤连接和后端日志") from exc
+    return {"synced": len(instruments)}
 
 
 @router.get("/klines")

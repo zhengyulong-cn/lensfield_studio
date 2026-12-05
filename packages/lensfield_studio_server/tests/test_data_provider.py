@@ -6,6 +6,7 @@ from decimal import Decimal
 from threading import get_ident
 
 import pandas as pd
+from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 
 from app.services.data_provider import DataProvider
@@ -40,6 +41,9 @@ class FakeManager:
         self.query = kwargs
         return ["SHFE.cu2701", "DCE.jm2701"]
 
+    def query_symbol_info(self, symbols):
+        return pd.DataFrame([{"instrument_id": "SHFE.cu2701", "instrument_name": "沪铜"}, {"instrument_id": "DCE.jm2701", "instrument_name": "焦煤"}])
+
     def close(self):
         self.thread_ids.append(get_ident())
         self.closed = True
@@ -50,23 +54,44 @@ class ProviderTests(unittest.TestCase):
         manager = FakeManager()
         service = DataProvider({"fake": TqSdkProvider(manager)}, "fake")
         try:
-            self.assertEqual(service.get_active_futures(), ["SHFE.cu2701", "DCE.jm2701"])
+            self.assertEqual(service.get_active_futures(), [{"symbol": "SHFE.cu2701", "exchange": "SHFE", "contract": "cu2701", "name": "沪铜"}, {"symbol": "DCE.jm2701", "exchange": "DCE", "contract": "jm2701", "name": "焦煤"}])
             self.assertEqual(manager.query, {"ins_class": ["FUTURE"], "exchange_id": ["SHFE", "DCE", "CZCE", "CFFEX", "INE", "GFEX"], "expired": False})
         finally:
             service.close()
         self.assertEqual(len(set(manager.thread_ids)), 1)
 
     def test_active_futures_route(self):
-        with TestClient(app) as client:
-            original = client.app.state.data_provider
-            class FakeProvider:
-                def get_active_futures(self):
-                    return ["SHFE.cu2701"]
-            client.app.state.data_provider = FakeProvider()
-            try:
-                self.assertEqual(client.get("/api/v1/futures/contracts").json(), ["SHFE.cu2701"])
-            finally:
-                client.app.state.data_provider = original
+        from fastapi import FastAPI
+        from app.routers.futures import router
+        from app.infrastructure.dependencies import get_mysql_session
+        test_app = FastAPI()
+        test_app.include_router(router)
+        test_app.dependency_overrides[get_mysql_session] = lambda: object()
+        expected = [{"symbol": "SHFE.cu2701", "exchange": "SHFE", "contract": "cu2701", "name": "沪铜"}]
+        with patch("app.routers.futures.list_instruments", new_callable=AsyncMock, return_value=expected):
+            with TestClient(test_app) as client:
+                self.assertEqual(client.get("/futures/contracts").json(), expected)
+
+    def test_instrument_queries_are_batched(self):
+        class BatchManager(FakeManager):
+            def __init__(self):
+                super().__init__()
+                self.batches = []
+
+            def query_quotes(self, **kwargs):
+                return [f"DCE.x{index}" for index in range(101)]
+
+            def query_symbol_info(self, symbols):
+                self.batches.append(list(symbols))
+                return pd.DataFrame([{"instrument_id": symbol, "instrument_name": symbol} for symbol in symbols])
+
+        manager = BatchManager()
+        provider = TqSdkProvider(manager)
+        try:
+            self.assertEqual(len(provider.get_active_futures()), 101)
+            self.assertEqual([len(batch) for batch in manager.batches], [50, 50, 1])
+        finally:
+            provider.close()
 
     def test_kline_conversion_and_thread_lifecycle(self):
         manager = FakeManager()
