@@ -41,6 +41,21 @@ class ConclusionState(StrEnum):
     NOT_AVAILABLE = "NOT_AVAILABLE"
 
 
+class AdxMode(StrEnum):
+    CONVERGING = "CONVERGING"
+    EXPANDING = "EXPANDING"
+    UNKNOWN = "UNKNOWN"
+
+
+class AdxState(StrEnum):
+    HIGH_CONVERGING = "HIGH_CONVERGING"
+    HIGH_EXPANDING = "HIGH_EXPANDING"
+    ULTRA_LOW_DORMANT = "ULTRA_LOW_DORMANT"
+    LOW_CONVERGING = "LOW_CONVERGING"
+    LOW_EXPANDING = "LOW_EXPANDING"
+    UNKNOWN = "UNKNOWN"
+
+
 STATE_LABELS = {
     EmaGapState.BULLISH_GROWING: "多头生长", EmaGapState.BULLISH_WEAKENING: "多头衰弱",
     EmaGapState.BEARISH_GROWING: "空头生长", EmaGapState.BEARISH_WEAKENING: "空头衰弱",
@@ -54,6 +69,15 @@ STATE_LABELS = {
 CANDLE_MARKERS = {
     CandleSignal.BULLISH_ENGULFING: "⏫", CandleSignal.BEARISH_ENGULFING: "⏬",
     CandleSignal.LONG_LOWER_SHADOW: "👆", CandleSignal.LONG_UPPER_SHADOW: "👇",
+}
+
+ADX_LABELS = {
+    AdxState.HIGH_CONVERGING: "高位收敛",
+    AdxState.HIGH_EXPANDING: "高位发散",
+    AdxState.ULTRA_LOW_DORMANT: "超低位沉寂",
+    AdxState.LOW_CONVERGING: "低位收敛",
+    AdxState.LOW_EXPANDING: "低位发散",
+    AdxState.UNKNOWN: "数据不足",
 }
 
 
@@ -156,26 +180,56 @@ def _condition_three(closes: list[Decimal]) -> dict[str, Any]:
     state: MacdState = MacdState.INSUFFICIENT_DATA
     recent = histogram[-3:]
     if len(recent) == 3:
-        magnitudes = [abs(value) for value in recent]
         current = recent[-1]
-        increasing = _trend(magnitudes, True)
-        decreasing = _trend(magnitudes, False)
+        increasing = _trend(recent, True)
+        decreasing = _trend(recent, False)
         if current > 0 and increasing:
             state = MacdState.RED_GROWING
         elif current > 0 and decreasing:
             state = MacdState.RED_WEAKENING
-        elif current < 0 and increasing:
-            state = MacdState.GREEN_GROWING
         elif current < 0 and decreasing:
+            state = MacdState.GREEN_GROWING
+        elif current < 0 and increasing:
             state = MacdState.GREEN_WEAKENING
-        elif current != 0 and recent[-2] * current < 0:
-            # A sign change is a new colour. Compare its magnitude with the
-            # immediately preceding bar so a small red-to-green transition
-            # can correctly become green growth (and vice versa).
-            state = (MacdState.RED_GROWING if current > 0 else MacdState.GREEN_GROWING) if abs(current) > abs(recent[-2]) else (MacdState.RED_WEAKENING if current > 0 else MacdState.GREEN_WEAKENING)
         else:
             state = MacdState.NO_CONTINUOUS_CHANGE
     return {"state": state, "stateLabel": STATE_LABELS[state], "histogram": histogram[-1] if histogram else None}
+
+
+def _condition_four(bars: list[KlineData], period: int = 20, threshold: Decimal = Decimal("20")) -> dict[str, Any]:
+    if len(bars) < period + 3:
+        return {"state": AdxState.UNKNOWN, "stateLabel": ADX_LABELS[AdxState.UNKNOWN], "adx": None, "mode": AdxMode.UNKNOWN}
+    highs = [bar.high for bar in bars]
+    lows = [bar.low for bar in bars]
+    closes = [bar.close for bar in bars]
+    true_ranges = [max(highs[index] - lows[index], abs(highs[index] - closes[index - 1]), abs(lows[index] - closes[index - 1])) for index in range(1, len(bars))]
+    plus_dm = [max(highs[index] - highs[index - 1], Decimal("0")) if highs[index] - highs[index - 1] > lows[index - 1] - lows[index] else Decimal("0") for index in range(1, len(bars))]
+    minus_dm = [max(lows[index - 1] - lows[index], Decimal("0")) if lows[index - 1] - lows[index] > highs[index] - highs[index - 1] else Decimal("0") for index in range(1, len(bars))]
+    smooth_tr = _ema(true_ranges, period)
+    smooth_plus = _ema(plus_dm, period)
+    smooth_minus = _ema(minus_dm, period)
+    dx = []
+    for tr, plus, minus in zip(smooth_tr, smooth_plus, smooth_minus):
+        di_plus = plus / tr * Decimal("100") if tr else Decimal("0")
+        di_minus = minus / tr * Decimal("100") if tr else Decimal("0")
+        total = di_plus + di_minus
+        dx.append(abs(di_plus - di_minus) / total * Decimal("100") if total else Decimal("0"))
+    adx_values = _ema(dx, period)
+    mode = AdxMode.UNKNOWN
+    for index in range(2, len(adx_values)):
+        recent = adx_values[index - 2:index + 1]
+        if _trend(recent, True):
+            mode = AdxMode.EXPANDING
+        elif _trend(recent, False):
+            mode = AdxMode.CONVERGING
+    current = adx_values[-1]
+    if current < Decimal("15"):
+        state = AdxState.ULTRA_LOW_DORMANT
+    elif current <= threshold:
+        state = AdxState.LOW_EXPANDING if mode == AdxMode.EXPANDING else AdxState.LOW_CONVERGING if mode == AdxMode.CONVERGING else AdxState.UNKNOWN
+    else:
+        state = AdxState.HIGH_EXPANDING if mode == AdxMode.EXPANDING else AdxState.HIGH_CONVERGING if mode == AdxMode.CONVERGING else AdxState.UNKNOWN
+    return {"state": state, "stateLabel": ADX_LABELS[state], "adx": current, "mode": mode}
 
 
 def scan_bars(symbol: str, bars: list[KlineData]) -> dict[str, Any]:
@@ -185,6 +239,7 @@ def scan_bars(symbol: str, bars: list[KlineData]) -> dict[str, Any]:
     ema_gap = _condition_one(closes) if len(bars) >= 120 else {"state": EmaGapState.INSUFFICIENT_DATA, "stateLabel": "数据不足（至少120根）"}
     engulfing = {**_condition_two(bars), "shadow_ready": len(bars) >= SHADOW_PERIOD}
     macd = _condition_three(closes) if len(bars) >= 20 else {"state": MacdState.INSUFFICIENT_DATA, "stateLabel": "数据不足（至少20根）"}
+    adx = _condition_four(bars)
     conclusion = _conclusion(ema_gap["state"], engulfing["signals"], macd["state"])
     return {
         "symbol": symbol,
@@ -192,6 +247,7 @@ def scan_bars(symbol: str, bars: list[KlineData]) -> dict[str, Any]:
         "emaGap": ema_gap,
         "engulfing": engulfing,
         "macd": macd,
+        "adx": adx,
         "conclusion": conclusion,
     }
 

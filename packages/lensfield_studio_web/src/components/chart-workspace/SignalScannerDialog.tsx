@@ -1,4 +1,4 @@
-import { Button, Dialog, IconButton, Select, Table } from '@radix-ui/themes'
+import { Button, Checkbox, Dialog, IconButton, Select, Table } from '@radix-ui/themes'
 import { useEffect, useState } from 'react'
 import type { Watchlist } from './watchlists'
 
@@ -10,6 +10,7 @@ type ScanResult = {
   emaGap?: { state: string; stateLabel?: string }
   engulfing?: { signals: Signal[]; shadow_ready: boolean }
   macd?: { state: string; stateLabel?: string }
+  adx?: { state: string; stateLabel?: string; adx?: number | string; mode?: string }
   conclusion?: {
     state: string
     stateLabel?: string
@@ -19,6 +20,8 @@ type ScanResult = {
     time?: string
   }
 }
+type ScanCache = { watchlistId: number; updatedAt: string; results: ScanResult[] }
+const SCAN_CACHE_PREFIX = 'lensfield:signal-scan:'
 
 export default function SignalScannerDialog({
   open,
@@ -35,12 +38,21 @@ export default function SignalScannerDialog({
   const [rows, setRows] = useState<ScanResult[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [onlyOpportunities, setOnlyOpportunities] = useState(false)
+  const [onlyAdxExpansion, setOnlyAdxExpansion] = useState(false)
 
   useEffect(() => {
     if (open) {
       setListId(initialListId ?? lists[0]?.id)
-      setRows([])
+      const nextListId = initialListId ?? lists[0]?.id
+      let cached: ScanCache | null = null
+      if (nextListId) {
+        try { cached = JSON.parse(localStorage.getItem(`${SCAN_CACHE_PREFIX}${nextListId}`) ?? 'null') as ScanCache | null } catch { cached = null }
+      }
+      setRows(cached?.watchlistId === nextListId ? cached.results : [])
       setError('')
+      setOnlyOpportunities(false)
+      setOnlyAdxExpansion(false)
     }
   }, [open, initialListId])
 
@@ -57,13 +69,21 @@ export default function SignalScannerDialog({
       const result = await response.json()
       if (!response.ok)
         throw new Error(typeof result.message === 'string' ? result.message : '扫描失败')
+      const updatedAt = new Date().toISOString()
       setRows(result.results)
+      localStorage.setItem(`${SCAN_CACHE_PREFIX}${listId}`, JSON.stringify({ watchlistId: listId, updatedAt, results: result.results } satisfies ScanCache))
     } catch (err) {
       setError(err instanceof Error ? err.message : '扫描失败')
     } finally {
       setBusy(false)
     }
   }
+
+  const visibleRows = rows.filter((row) => {
+    if (onlyOpportunities && row.conclusion?.state !== 'POTENTIAL_OPPORTUNITY') return false
+    if (onlyAdxExpansion && !['HIGH_EXPANDING', 'LOW_EXPANDING', 'ULTRA_LOW_DORMANT'].includes(row.adx?.state ?? '')) return false
+    return true
+  })
 
   return (
     <Dialog.Root
@@ -74,7 +94,7 @@ export default function SignalScannerDialog({
     >
       <Dialog.Content
         aria-describedby={undefined}
-        maxWidth="1100px"
+        maxWidth="1280px"
         className="flex h-[min(720px,85vh)] max-h-[85vh] flex-col overflow-hidden"
       >
         <div className="flex items-center justify-between">
@@ -96,7 +116,9 @@ export default function SignalScannerDialog({
             value={listId ? String(listId) : undefined}
             onValueChange={(value) => {
               setListId(Number(value))
-              setRows([])
+              let cached: ScanCache | null = null
+              try { cached = JSON.parse(localStorage.getItem(`${SCAN_CACHE_PREFIX}${value}`) ?? 'null') as ScanCache | null } catch { cached = null }
+              setRows(cached?.watchlistId === Number(value) ? cached.results : [])
             }}
           >
             <Select.Trigger
@@ -114,6 +136,15 @@ export default function SignalScannerDialog({
           <Button type="button" disabled={!listId || busy} onClick={() => void scan()}>
             {busy ? '扫描中…' : '刷新扫描'}
           </Button>
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            <Checkbox checked={onlyOpportunities} onCheckedChange={(checked) => setOnlyOpportunities(checked === true)} />
+            只看潜在机会
+          </label>
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            <Checkbox checked={onlyAdxExpansion} onCheckedChange={(checked) => setOnlyAdxExpansion(checked === true)} />
+            只看 ADX 发散/低位沉寂
+          </label>
+          {listId && (() => { try { const cached = JSON.parse(localStorage.getItem(`${SCAN_CACHE_PREFIX}${listId}`) ?? 'null') as ScanCache | null; return cached?.updatedAt ? <span className="ml-auto text-xs text-slate-400">最近更新：{new Date(cached.updatedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}</span> : null } catch { return null } })()}
         </div>
         {error && (
           <p role="alert" className="mt-4 text-sm text-red-700">
@@ -121,19 +152,20 @@ export default function SignalScannerDialog({
           </p>
         )}
         <div className="mt-5 min-h-0 flex-1 overflow-auto rounded-lg border border-slate-200">
-          <Table.Root variant="surface" size="2" className="min-w-190">
+          <Table.Root variant="surface" size="2" className="min-w-295">
             <Table.Header className="sticky top-0 z-1 bg-white">
               <Table.Row>
-                <Table.ColumnHeaderCell>合约</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell>K线时间</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell>EMA20和EMA120状态</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell>最近包含 / 影线</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell>MACD 柱</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell>结论</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="w-32">合约</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="w-40">K线时间</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="w-40">EMA20和EMA120状态</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="w-96">最近包含 / 影线</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="w-32">MACD 柱</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="w-32">ADX 状态</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="w-44">结论</Table.ColumnHeaderCell>
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {rows.map((row) => (
+              {visibleRows.map((row) => (
                 <Table.Row key={row.symbol}>
                   <Table.RowHeaderCell>{row.symbol}</Table.RowHeaderCell>
                   <Table.Cell className="text-slate-500">
@@ -142,7 +174,7 @@ export default function SignalScannerDialog({
                       : '—'}
                   </Table.Cell>
                   {row.error ? (
-                    <Table.Cell colSpan={4} className="text-slate-500">
+                    <Table.Cell colSpan={5} className="text-slate-500">
                       {row.error}
                     </Table.Cell>
                   ) : (
@@ -178,6 +210,7 @@ export default function SignalScannerDialog({
                         )}
                       </Table.Cell>
                       <Table.Cell>{row.macd?.stateLabel ?? row.macd?.state}</Table.Cell>
+                      <Table.Cell><span className="block font-medium">{row.adx?.stateLabel ?? row.adx?.state ?? '-'}</span>{row.adx?.adx !== undefined && row.adx.adx !== null && <span className="mt-1 block text-xs text-slate-500">ADX {Number(row.adx.adx).toFixed(2)}</span>}</Table.Cell>
                       <Table.Cell>
                         <span
                           className={
@@ -203,8 +236,8 @@ export default function SignalScannerDialog({
               ))}
             </Table.Body>
           </Table.Root>
-          {!rows.length && (
-            <p className="p-6 text-center text-sm text-slate-500">选择自选列表后点击刷新扫描</p>
+          {!visibleRows.length && (
+            <p className="p-6 text-center text-sm text-slate-500">{rows.length && (onlyOpportunities || onlyAdxExpansion) ? '当前筛选条件下没有结果' : '选择自选列表后点击刷新扫描'}</p>
           )}
         </div>
       </Dialog.Content>
