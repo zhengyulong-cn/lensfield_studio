@@ -9,17 +9,17 @@ import Toolbar from './Toolbar'
 import WatchlistContextMenu from './WatchlistContextMenu'
 import WatchlistNameDialog from './WatchlistNameDialog'
 import SignalScannerDialog from './SignalScannerDialog'
-import { watchlistRequest } from './watchlists'
-import type { Watchlist } from './watchlists'
+import { watchlistRequest, contractKey, contractRef, decodeWatchlists } from './watchlists'
 
 export default function ChartWorkspace() {
-  const [symbol, setSymbol] = useState('DCE.jm2701')
+  const [symbol, setSymbol] = useState(contractKey({ exchange: 'DCE', contract: 'jm2701' }))
   const contractsQuery = useQuery({
-    queryKey: ['futures-contracts'],
+    queryKey: ['futures-contracts', 'workspace'],
     queryFn: async ({ signal }): Promise<Contract[]> => {
       const response = await fetch('/api/v1/futures/contracts', { signal })
       if (!response.ok) throw new Error('获取合约列表失败')
-      return response.json()
+      const rows = await response.json() as { exchange: string; contract: string; contractName: string }[]
+      return rows.map((row) => ({ symbol: contractKey(row), name: row.contractName }))
     },
     staleTime: 5 * 60 * 1000,
   })
@@ -36,7 +36,7 @@ export default function ChartWorkspace() {
   const queryClient = useQueryClient()
   const listQuery = useQuery({
     queryKey: ['watchlists'],
-    queryFn: () => watchlistRequest<Watchlist[]>(),
+    queryFn: async () => decodeWatchlists(await watchlistRequest()),
   })
   const lists = listQuery.data ?? []
   const selectedListId = lists.some((list) => list.id === activeListId)
@@ -78,7 +78,7 @@ export default function ChartWorkspace() {
         <WatchlistContextMenu
           lists={lists}
           symbol={symbol}
-          onAdd={(id, value) => void change(`/${id}/items`, 'POST', { symbol: value })}
+          onAdd={(id, value) => void change(`/${id}/items`, 'POST', contractRef(value))}
           onMove={() => {}}
           onRemove={() => {}}
         >
@@ -99,18 +99,17 @@ export default function ChartWorkspace() {
           onRenameList={(id, name) => setNameDialog({ id, name })}
           onDeleteList={setDeleteList}
           onMove={(from, to, value) =>
-            void change(`/${from}/move`, 'POST', { symbol: value, target_list_id: to })
+            void change(`/${from}/move`, 'POST', { ...contractRef(value), target_list_id: to })
           }
           onRemove={(id, value) =>
-            void change(`/${id}/items/${encodeURIComponent(value)}`, 'DELETE')
+            void change(`/${id}/items/${encodeURIComponent(contractRef(value).exchange)}/${encodeURIComponent(contractRef(value).contract)}`, 'DELETE')
           }
           ordering={ordering}
           onReorder={async (id, movedSymbol, targetIndex) => {
-            console.log("onReorder", id, movedSymbol, targetIndex)
             setOrdering(true)
             try {
               await change(`/${id}/move`, 'POST', {
-                symbol: movedSymbol,
+                ...contractRef(movedSymbol),
                 target_index: targetIndex,
               })
             } finally {

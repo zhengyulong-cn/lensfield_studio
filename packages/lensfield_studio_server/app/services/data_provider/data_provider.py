@@ -8,7 +8,7 @@ from .data_models import KlineData
 
 class MarketDataSource(Protocol):
     def get_active_futures(self) -> list[dict[str, str]]: ...
-    def get_kline_data(self, symbol: str, interval_seconds: int, data_length: int = 200) -> list[KlineData]: ...
+    def get_kline_data(self, exchange: str, contract: str, interval_seconds: int, data_length: int = 200) -> list[KlineData]: ...
     def close(self) -> None: ...
 
 
@@ -26,8 +26,8 @@ class DataProvider:
         except KeyError as exc:
             raise ValueError(f"未知数据源: {name}") from exc
 
-    def get_kline_data(self, symbol: str, interval_seconds: int, data_length: int = 200, *, source: str | None = None) -> list[KlineData]:
-        return self._source(source).get_kline_data(symbol, interval_seconds, data_length)
+    def get_kline_data(self, exchange: str, contract: str, interval_seconds: int, data_length: int = 200, *, source: str | None = None) -> list[KlineData]:
+        return self._source(source).get_kline_data(exchange, contract, interval_seconds, data_length)
 
     def get_active_futures(self, *, source: str | None = None) -> list[dict[str, str]]:
         return self._source(source).get_active_futures()

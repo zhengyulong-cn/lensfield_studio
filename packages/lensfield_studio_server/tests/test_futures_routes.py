@@ -46,10 +46,12 @@ class FuturesRouteTests(unittest.TestCase):
             with TestClient(app) as client:
                 for interval in (300, 900, 1800, 3600, 10800):
                     with self.subTest(interval=interval):
-                        with client.websocket_connect(f"/futures/stream?symbol=DCE.jm2701&interval_seconds={interval}") as socket:
+                        with client.websocket_connect(f"/futures/stream?exchange=DCE&contract=jm2701&interval_seconds={interval}") as socket:
                             self.assertEqual(socket.receive_json()["type"], "status")
                             candle = socket.receive_json()
                             self.assertEqual(candle["type"], "kline")
+                            self.assertEqual((candle["exchange"], candle["contract"]), ("DCE", "jm2701"))
+                            self.assertNotIn("symbol", candle)
                             self.assertEqual(float(candle["data"]["close"]), 11)
 
     def test_five_minute_query_uses_database_repository(self):
@@ -59,11 +61,11 @@ class FuturesRouteTests(unittest.TestCase):
         app.dependency_overrides[get_mysql_session] = lambda: session
         with patch("app.routers.futures.get_stored_klines", new_callable=AsyncMock, return_value=[]) as fetch:
             with TestClient(app) as client:
-                response = client.get("/futures/klines", params={"symbol": "DCE.jm2701", "interval_seconds": 300, "data_length": 200})
+                response = client.get("/futures/klines", params={"exchange": "DCE", "contract": "jm2701", "interval_seconds": 300, "data_length": 200})
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.json(), [])
-                fetch.assert_awaited_once_with(session, "DCE.jm2701", 200)
-                self.assertEqual(client.get("/futures/klines", params={"symbol": "DCE.jm2701", "interval_seconds": 600}).status_code, 400)
+                fetch.assert_awaited_once_with(session, "DCE", "jm2701", 200)
+                self.assertEqual(client.get("/futures/klines", params={"exchange": "DCE", "contract": "jm2701", "interval_seconds": 600}).status_code, 400)
 
 
 if __name__ == "__main__":

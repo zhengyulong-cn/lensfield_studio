@@ -45,12 +45,13 @@ class TqSdkProvider:
             for symbol in symbols:
                 exchange, _, contract = symbol.partition(".")
                 name = names.get(symbol)
-                result.append({"symbol": symbol, "exchange": exchange, "contract": contract, "name": name if isinstance(name, str) and name.strip() else symbol})
+                result.append({"exchange": exchange, "contract": contract, "contractName": name if isinstance(name, str) and name.strip() else contract})
             return result
 
     def get_kline_data(
         self,
-        symbol: str,
+        exchange: str,
+        contract: str,
         interval_seconds: int,
         data_length: int = 200,
     ) -> list[KlineData]:
@@ -59,8 +60,9 @@ class TqSdkProvider:
         if data_length <= 0:
             raise ValueError("Kline data length must be greater than zero")
 
-        if not symbol or not symbol.strip():
-            raise ValueError("Symbol must not be empty")
+        if not exchange or not contract:
+            raise ValueError("Exchange and contract must not be empty")
+        symbol = f"{exchange}.{contract}"
 
         with self._lock:
             if self._closed:

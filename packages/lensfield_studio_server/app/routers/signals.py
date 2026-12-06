@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.kline_repository import get_aggregation_klines
 from app.infrastructure.watchlist_repository import get_watchlist_symbols
+from app.infrastructure.future_instrument_repository import list_instruments
 from app.services.kline_aggregation import aggregate_by_count
 from app.services.signal_scanner import scan_bars
 
@@ -27,8 +28,12 @@ async def scan_signals(body: ScanRequest, session: Annotated[AsyncSession, Depen
     if symbols is None:
         raise HTTPException(404, "自选列表不存在")
     results = []
-    for symbol in symbols:
-        rows = await get_aggregation_klines(session, symbol, body.data_length * 6 + 500)
+    names = {(item["exchange"], item["contract"]): item["contractName"] for item in await list_instruments(session)}
+    for item in symbols:
+        exchange, contract = item["exchange"], item["contract"]
+        rows = await get_aggregation_klines(session, exchange, contract, body.data_length * 6 + 500)
         bars = aggregate_by_count(rows, 6, body.data_length)
-        results.append(scan_bars(symbol, bars))
+        result = scan_bars(contract, bars)
+        result.pop("symbol", None)
+        results.append({"exchange": exchange, "contract": contract, "contractName": names.get((exchange, contract), contract), **result})
     return jsonable_encoder({"watchlist_id": body.watchlist_id, "results": results})

@@ -1,6 +1,7 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import type { ReactNode } from 'react'
 import type { Watchlist } from './watchlists'
+import { contractLabel } from './watchlists'
 
 type Props = {
   children: ReactNode
@@ -28,7 +29,7 @@ export default function WatchlistContextMenu({
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content className="watchlist-menu" collisionPadding={8}>
-          <ContextMenu.Label className="watchlist-menu-label">{symbol}</ContextMenu.Label>
+          <ContextMenu.Label className="watchlist-menu-label">{contractLabel(symbol)}</ContextMenu.Label>
           <ContextMenu.Sub>
             <ContextMenu.SubTrigger className="watchlist-menu-item" disabled={targets.length === 0}>
               {currentListId === undefined ? '加入自选列表' : '移动到其他列表'} <span>›</span>

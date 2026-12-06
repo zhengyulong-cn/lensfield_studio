@@ -3,6 +3,7 @@ import { useSortable } from '@dnd-kit/react/sortable'
 import { Select } from '@radix-ui/themes'
 import { useEffect, useRef, useState } from 'react'
 import type { Watchlist } from './watchlists'
+import { contractRef, contractLabel } from './watchlists'
 import WatchlistContextMenu from './WatchlistContextMenu'
 
 export type Contract = { symbol: string; name: string }
@@ -55,7 +56,7 @@ export default function WatchlistPanel({
     function connect(code: string) {
       const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:'
       const socket = new WebSocket(
-        `${scheme}//${location.host}/api/v1/futures/stream?symbol=${encodeURIComponent(code)}&interval_seconds=300`,
+        `${scheme}//${location.host}/api/v1/futures/stream?${new URLSearchParams({ ...contractRef(code), interval_seconds: '300' })}`,
       )
       sockets.set(code, socket)
       socket.onmessage = (event) => {
@@ -196,7 +197,7 @@ export default function WatchlistPanel({
       >
         <div className="relative z-0 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain py-1 [scrollbar-gutter:stable]">
           {symbols.map((code, index) => {
-            const contractCode = code.split('.').slice(1).join('.') || code
+            const contractCode = contractLabel(code)
             const item = contracts.find((contract) => contract.symbol === code) ?? {
               symbol: code,
               name: contractCode,
@@ -261,7 +262,7 @@ function SortableWatchlistItem({
     group: 'watchlist',
     disabled: ordering,
   })
-  const contractCode = code.split('.').slice(1).join('.') || code
+  const contractCode = contractLabel(code)
   const quote = quotes[code]
   const change = quote?.preClose ? ((quote.price - quote.preClose) / quote.preClose) * 100 : null
   const quoteColor =

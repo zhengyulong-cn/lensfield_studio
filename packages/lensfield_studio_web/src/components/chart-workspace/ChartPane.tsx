@@ -4,6 +4,7 @@ import type { UTCTimestamp } from 'lightweight-charts'
 import KlineChart from '../lwc-chart'
 import type { KlineChartData } from '../lwc-chart'
 import { intervals } from './config'
+import { contractRef, contractLabel } from './watchlists'
 
 type ApiKline = {
   date_time: string
@@ -19,7 +20,7 @@ async function fetchKlines(
   signal: AbortSignal,
 ): Promise<KlineChartData[]> {
   const params = new URLSearchParams({
-    symbol,
+    ...contractRef(symbol),
     interval_seconds: String(interval),
     data_length: '1000',
   })
@@ -63,7 +64,7 @@ function ChartPaneContent({ symbol, interval }: Props) {
     function connect() {
       const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:'
       socket = new WebSocket(
-        `${scheme}//${location.host}/api/v1/futures/stream?symbol=${encodeURIComponent(symbol)}&interval_seconds=${interval}`,
+        `${scheme}//${location.host}/api/v1/futures/stream?${new URLSearchParams({ ...contractRef(symbol), interval_seconds: String(interval) })}`,
       )
       socket.onmessage = (event) => {
         const message = JSON.parse(event.data)
@@ -116,11 +117,11 @@ function ChartPaneContent({ symbol, interval }: Props) {
   const candles = [...candleMap.entries()].sort(([a], [b]) => a - b).map(([, candle]) => candle)
   return (
     <section
-      aria-label={`K 线图，${symbol}，${intervals.find((item) => item.value === interval)?.label}`}
+      aria-label={`K 线图，${contractLabel(symbol)}，${intervals.find((item) => item.value === interval)?.label}`}
       className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white w-2xl"
     >
       <div className="z-[1] flex shrink-0 items-center gap-2 px-3 py-2 text-xs">
-        <span className="font-semibold text-slate-800">{symbol}</span>
+        <span className="font-semibold text-slate-800">{contractLabel(symbol)}</span>
         <span className="text-slate-500">
           {intervals.find((item) => item.value === interval)?.label}
         </span>

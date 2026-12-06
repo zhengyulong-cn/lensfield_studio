@@ -3,14 +3,15 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { useState } from 'react'
 import type { Contract } from './Sidebar'
+import { contractKey } from './watchlists'
 
-type ActiveContract = { symbol: string; exchange: string; contract: string; name: string }
+type ActiveContract = { exchange: string; contract: string; contractName: string }
 
 async function fetchContracts({ signal }: { signal: AbortSignal }): Promise<ActiveContract[]> {
   const response = await fetch('/api/v1/futures/contracts', { signal })
   if (!response.ok) throw new Error('获取合约列表失败')
   const data: unknown = await response.json()
-  if (!Array.isArray(data) || !data.every((item) => item && typeof item === 'object' && typeof item.symbol === 'string'))
+  if (!Array.isArray(data) || !data.every((item) => item && typeof item === 'object' && typeof item.exchange === 'string' && typeof item.contract === 'string' && typeof item.contractName === 'string'))
     throw new Error('合约列表格式不正确')
   return data
 }
@@ -33,12 +34,12 @@ export default function ContractSearchDialog({
   const [search, setSearch] = useState('')
   const term = search.trim().toLowerCase()
   const query = useQuery({
-    queryKey: ['futures-contracts'],
+    queryKey: ['futures-contracts', 'search'],
     queryFn: fetchContracts,
     enabled: open,
     staleTime: 5 * 60 * 1000,
   })
-  const results = term ? (query.data ?? []).filter((item) => `${item.symbol} ${item.name}`.toLowerCase().includes(term)) : []
+  const results = term ? (query.data ?? []).filter((item) => `${item.exchange} ${item.contract} ${item.contractName}`.toLowerCase().includes(term)) : []
 
   function close() {
     setSearch('')
@@ -114,14 +115,15 @@ export default function ContractSearchDialog({
             <p className="px-5 py-5 text-sm text-slate-500">没有找到匹配的合约</p>
           )}
           {results.map((contract) => {
-            const code = contract.symbol
-            const name = contract.name || contracts.find((item) => item.symbol === code)?.name
+            const key = contractKey(contract)
+            const code = contract.contract
+            const name = contract.contractName || contracts.find((item) => item.symbol === key)?.name
             return (
               <button
-                key={code}
+                key={key}
                 type="button"
                 onClick={() => {
-                  onSelect(code)
+                  onSelect(key)
                   close()
                 }}
                 className="flex w-full items-center justify-between gap-3 px-5 py-2.5 text-left text-sm text-slate-800 hover:bg-slate-50 focus-visible:bg-indigo-50 focus-visible:outline-none"
@@ -136,7 +138,7 @@ export default function ContractSearchDialog({
                     code
                   )}
                 </span>
-                {code === symbol && <span className="text-xs text-indigo-700">当前合约</span>}
+                {key === symbol && <span className="text-xs text-indigo-700">当前合约</span>}
               </button>
             )
           })}

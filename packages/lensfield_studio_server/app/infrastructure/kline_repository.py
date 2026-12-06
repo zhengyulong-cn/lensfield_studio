@@ -34,8 +34,16 @@ def split_symbol(symbol: str) -> tuple[str, str]:
     return exchange, contract
 
 
-async def save_klines(session: AsyncSession, symbol: str, data: list[KlineData], source: str = "tqsdk", *, overwrite: bool = True) -> int:
-    exchange, contract = split_symbol(symbol)
+def make_symbol(exchange: str, contract: str) -> str:
+    exchange, contract = exchange.strip(), contract.strip()
+    if not exchange or not contract or "." in exchange or "." in contract:
+        raise ValueError("交易所和合约代码不能为空")
+    if len(exchange) > 32 or len(contract) > 95:
+        raise ValueError("交易所或合约代码过长")
+    return f"{exchange}.{contract}"
+
+
+async def save_klines(session: AsyncSession, exchange: str, contract: str, data: list[KlineData], source: str = "tqsdk", *, overwrite: bool = True) -> int:
     rows = [dict(source=source, exchange=exchange, contract=contract,
                  date_time=k.date_time.astimezone(BEIJING).replace(tzinfo=None),
                  open=k.open.quantize(TWO_DECIMALS, rounding=ROUND_HALF_UP),
@@ -59,27 +67,24 @@ async def list_contracts(session: AsyncSession):
     return (await session.execute(query)).mappings().all()
 
 
-async def delete_contract_klines(session: AsyncSession, symbol: str) -> int:
-    exchange, contract = split_symbol(symbol)
+async def delete_contract_klines(session: AsyncSession, exchange: str, contract: str) -> int:
     result = await session.execute(delete(klines).where(klines.c.exchange == exchange, klines.c.contract == contract))
     return result.rowcount or 0
 
 
-async def get_klines(session: AsyncSession, symbol: str, limit: int = 500) -> list[KlineData]:
-    exchange, contract = split_symbol(symbol)
+async def get_klines(session: AsyncSession, exchange: str, contract: str, limit: int = 500) -> list[KlineData]:
     query = select(klines).where(klines.c.source == "tqsdk", klines.c.exchange == exchange, klines.c.contract == contract).order_by(klines.c.date_time.desc()).limit(limit)
     rows = (await session.execute(query)).mappings().all()
     return [KlineData(date_time=row["date_time"].replace(tzinfo=BEIJING), open=row["open"], high=row["high"], low=row["low"], close=row["close"], volume=row["volume"], hold=row["hold"]) for row in reversed(rows)]
 
 
-async def get_aggregation_klines(session: AsyncSession, symbol: str, limit: int) -> list[KlineData]:
-    rows = await get_klines(session, symbol, limit)
+async def get_aggregation_klines(session: AsyncSession, exchange: str, contract: str, limit: int) -> list[KlineData]:
+    rows = await get_klines(session, exchange, contract, limit)
     if not rows:
         return rows
     first = rows[0].date_time
     start_date = first.date() if first.hour >= 21 else first.date() - timedelta(days=1)
     start = datetime.combine(start_date, time(21))
-    exchange, contract = split_symbol(symbol)
     query = select(klines).where(klines.c.source == "tqsdk", klines.c.exchange == exchange, klines.c.contract == contract, klines.c.date_time >= start, klines.c.date_time < first.replace(tzinfo=None)).order_by(klines.c.date_time)
     earlier = (await session.execute(query)).mappings().all()
     return [KlineData(date_time=row["date_time"].replace(tzinfo=BEIJING), open=row["open"], high=row["high"], low=row["low"], close=row["close"], volume=row["volume"], hold=row["hold"]) for row in earlier] + rows

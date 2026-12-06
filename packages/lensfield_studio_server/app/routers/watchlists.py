@@ -9,7 +9,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.dependencies import get_mysql_session
-from app.infrastructure.kline_repository import split_symbol
 from app.infrastructure.watchlist_repository import exists, get_lists, watchlists
 
 router = APIRouter(prefix="/watchlists", tags=["watchlists"])
@@ -29,14 +28,8 @@ class ListName(BaseModel):
 
 
 class Symbol(BaseModel):
-    symbol: str = Field(min_length=1, max_length=128, pattern=r"^\S+$")
-
-    @field_validator("symbol")
-    @classmethod
-    def validate_symbol(cls, value: str) -> str:
-        split_symbol(value)
-        return value
-
+    exchange: str = Field(min_length=1, max_length=32, pattern=r"^[^.\s]+$")
+    contract: str = Field(min_length=1, max_length=95, pattern=r"^[^.\s]+$")
 
 class MoveSymbol(Symbol):
     target_list_id: int | None = Field(default=None, gt=0)
@@ -63,12 +56,12 @@ async def list_watchlists(session: Session):
 @router.post("", status_code=201)
 async def create_watchlist(body: ListName, session: Session):
     try:
-        result = await session.execute(insert(watchlists).values(name=body.name, symbols=[]))
+        result = await session.execute(insert(watchlists).values(name=body.name, contracts=[]))
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
         raise HTTPException(409, "列表名称已存在") from exc
-    return {"id": result.inserted_primary_key[0], "name": body.name, "symbols": []}
+    return {"id": result.inserted_primary_key[0], "name": body.name, "contracts": []}
 
 
 @router.patch("/{list_id}")
@@ -95,19 +88,21 @@ async def delete_watchlist(list_id: int, session: Session):
 @router.post("/{list_id}/items", status_code=201)
 async def add_item(list_id: int, body: Symbol, session: Session):
     row = await lock_list(session, list_id)
-    if body.symbol in row["symbols"]:
+    item = body.model_dump()
+    if item in row["contracts"]:
         raise HTTPException(409, "该合约已在列表中")
-    await session.execute(update(watchlists).where(watchlists.c.id == list_id).values(symbols=[*row["symbols"], body.symbol]))
+    await session.execute(update(watchlists).where(watchlists.c.id == list_id).values(contracts=[*row["contracts"], item]))
     await session.commit()
-    return {"symbol": body.symbol}
+    return item
 
 
-@router.delete("/{list_id}/items/{symbol}", status_code=204)
-async def delete_item(list_id: int, symbol: str, session: Session):
+@router.delete("/{list_id}/items/{exchange}/{contract}", status_code=204)
+async def delete_item(list_id: int, exchange: str, contract: str, session: Session):
+    symbol = {"exchange": exchange, "contract": contract}
     row = await lock_list(session, list_id)
-    if symbol not in row["symbols"]:
+    if symbol not in row["contracts"]:
         raise HTTPException(404, "合约不在该列表中")
-    await session.execute(update(watchlists).where(watchlists.c.id == list_id).values(symbols=[item for item in row["symbols"] if item != symbol]))
+    await session.execute(update(watchlists).where(watchlists.c.id == list_id).values(contracts=[item for item in row["contracts"] if item != symbol]))
     await session.commit()
     return Response(status_code=204)
 
@@ -118,16 +113,17 @@ async def move_item(list_id: int, body: MoveSymbol, session: Session):
         raise HTTPException(422, "需要提供目标列表或目标位置")
     if body.target_list_id is None or body.target_list_id == list_id:
         row = await lock_list(session, list_id)
-        symbols = list(row["symbols"])
-        if body.symbol not in symbols:
+        symbols = list(row["contracts"])
+        item = body.model_dump(exclude_none=True); item.pop("target_list_id", None); item.pop("target_index", None)
+        if item not in symbols:
             raise HTTPException(404, "合约不在列表中")
         target_index = min(body.target_index if body.target_index is not None else len(symbols) - 1, len(symbols) - 1)
-        current_index = symbols.index(body.symbol)
+        current_index = symbols.index(item)
         symbols.pop(current_index)
-        symbols.insert(target_index, body.symbol)
-        await session.execute(update(watchlists).where(watchlists.c.id == list_id).values(symbols=symbols))
+        symbols.insert(target_index, item)
+        await session.execute(update(watchlists).where(watchlists.c.id == list_id).values(contracts=symbols))
         await session.commit()
-        return {"symbol": body.symbol, "list_id": list_id, "target_index": target_index, "symbols": symbols}
+        return {**item, "list_id": list_id, "target_index": target_index, "contracts": symbols}
     target_list_id = body.target_list_id
     if target_list_id is None:
         raise HTTPException(400, "目标列表不能与原列表相同")
@@ -136,16 +132,17 @@ async def move_item(list_id: int, body: MoveSymbol, session: Session):
     if len(locked) != 2:
         raise HTTPException(404, "原列表或目标列表不存在")
     by_id = {row["id"]: row for row in locked}
-    source = by_id[list_id]["symbols"]
-    target = by_id[body.target_list_id]["symbols"]
-    if body.symbol not in source:
+    source = by_id[list_id]["contracts"]
+    target = by_id[body.target_list_id]["contracts"]
+    item = body.model_dump(exclude_none=True); item.pop("target_list_id", None); item.pop("target_index", None)
+    if item not in source:
         raise HTTPException(404, "合约不在原列表中")
-    if body.symbol in target:
+    if item in target:
         raise HTTPException(409, "目标列表中已有该合约")
-    await session.execute(update(watchlists).where(watchlists.c.id == list_id).values(symbols=[item for item in source if item != body.symbol]))
+    await session.execute(update(watchlists).where(watchlists.c.id == list_id).values(contracts=[x for x in source if x != item]))
     target_index = min(body.target_index if body.target_index is not None else len(target), len(target))
     next_target = list(target)
-    next_target.insert(target_index, body.symbol)
-    await session.execute(update(watchlists).where(watchlists.c.id == target_list_id).values(symbols=next_target))
+    next_target.insert(target_index, item)
+    await session.execute(update(watchlists).where(watchlists.c.id == target_list_id).values(contracts=next_target))
     await session.commit()
-    return {"symbol": body.symbol, "target_list_id": target_list_id, "target_index": target_index, "symbols": next_target}
+    return {**item, "target_list_id": target_list_id, "target_index": target_index, "contracts": next_target}

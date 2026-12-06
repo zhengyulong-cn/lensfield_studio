@@ -4,7 +4,9 @@ import type { Watchlist } from './watchlists'
 
 type Signal = { marker: string; markerLabel?: string; time: string; distance: number }
 type ScanResult = {
-  symbol: string
+  exchange: string
+  contract: string
+  contractName: string
   time?: string
   error?: string
   emaGap?: { state: string; stateLabel?: string }
@@ -21,7 +23,7 @@ type ScanResult = {
   }
 }
 type ScanCache = { watchlistId: number; updatedAt: string; results: ScanResult[] }
-const SCAN_CACHE_PREFIX = 'lensfield:signal-scan:'
+const SCAN_CACHE_PREFIX = 'lensfield:signal-scan:v2:'
 
 export default function SignalScannerDialog({
   open,
@@ -166,8 +168,8 @@ export default function SignalScannerDialog({
             </Table.Header>
             <Table.Body>
               {visibleRows.map((row) => (
-                <Table.Row key={row.symbol}>
-                  <Table.RowHeaderCell>{row.symbol}</Table.RowHeaderCell>
+                <Table.Row key={`${row.exchange}:${row.contract}`}>
+                  <Table.RowHeaderCell>{row.contractName || row.contract}<span className="block text-xs text-slate-400">{row.contract}</span></Table.RowHeaderCell>
                   <Table.Cell className="text-slate-500">
                     {row.time
                       ? new Date(row.time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })

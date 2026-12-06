@@ -54,7 +54,7 @@ class ProviderTests(unittest.TestCase):
         manager = FakeManager()
         service = DataProvider({"fake": TqSdkProvider(manager)}, "fake")
         try:
-            self.assertEqual(service.get_active_futures(), [{"symbol": "SHFE.cu2701", "exchange": "SHFE", "contract": "cu2701", "name": "沪铜"}, {"symbol": "DCE.jm2701", "exchange": "DCE", "contract": "jm2701", "name": "焦煤"}])
+            self.assertEqual(service.get_active_futures(), [{"exchange": "SHFE", "contract": "cu2701", "contractName": "沪铜"}, {"exchange": "DCE", "contract": "jm2701", "contractName": "焦煤"}])
             self.assertEqual(manager.query, {"ins_class": ["FUTURE"], "exchange_id": ["SHFE", "DCE", "CZCE", "CFFEX", "INE", "GFEX"], "expired": False})
         finally:
             service.close()
@@ -67,7 +67,7 @@ class ProviderTests(unittest.TestCase):
         test_app = FastAPI()
         test_app.include_router(router)
         test_app.dependency_overrides[get_mysql_session] = lambda: object()
-        expected = [{"symbol": "SHFE.cu2701", "exchange": "SHFE", "contract": "cu2701", "name": "沪铜"}]
+        expected = [{"exchange": "SHFE", "contract": "cu2701", "contractName": "沪铜"}]
         with patch("app.routers.futures.list_instruments", new_callable=AsyncMock, return_value=expected):
             with TestClient(test_app) as client:
                 self.assertEqual(client.get("/futures/contracts").json(), expected)
@@ -98,22 +98,23 @@ class ProviderTests(unittest.TestCase):
         service = DataProvider({"fake": TqSdkProvider(manager)}, "fake")
         try:
             with ThreadPoolExecutor(max_workers=2) as pool:
-                results = list(pool.map(lambda _: service.get_kline_data("SHFE.cu2501", 300, 1), range(2)))
+                results = list(pool.map(lambda _: service.get_kline_data("SHFE", "cu2501", 300, 1), range(2)))
             self.assertEqual(results[0][0].date_time, datetime(2026, 12, 3, 15, 0, tzinfo=BEIJING))
             self.assertEqual(results[0][0].close, Decimal("11"))
             manager.frame.loc[0, "datetime"] = pd.Timestamp("2026-12-03 14:30:00", tz=BEIJING).value
-            self.assertEqual(service.get_kline_data("SHFE.cu2501", 1800, 1)[0].date_time.hour, 15)
-            self.assertEqual(service.get_kline_data("SHFE.cu2501", 1800, 1)[0].date_time.minute, 0)
+            self.assertEqual(service.get_kline_data("SHFE", "cu2501", 1800, 1)[0].date_time.hour, 15)
+            self.assertEqual(service.get_kline_data("SHFE", "cu2501", 1800, 1)[0].date_time.minute, 0)
         finally:
             service.close()
         self.assertTrue(manager.closed)
         self.assertEqual(len(set(manager.thread_ids)), 1)
         with self.assertRaises(RuntimeError):
-            service.get_kline_data("SHFE.cu2501", 300, 1)
+            service.get_kline_data("SHFE", "cu2501", 300, 1)
 
     def test_application_lifespan(self):
-        with TestClient(app) as client:
-            self.assertEqual(client.get("/health").status_code, 200)
+        with patch("app.services.realtime.RealtimeService.start", new_callable=AsyncMock), patch("app.services.realtime.RealtimeService.close", new_callable=AsyncMock):
+            with TestClient(app) as client:
+                self.assertEqual(client.get("/health").status_code, 200)
 
 
 if __name__ == "__main__":

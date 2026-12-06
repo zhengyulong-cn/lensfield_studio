@@ -265,7 +265,7 @@ class RealtimeService:
             exchange, contract = split_symbol(symbol)
             data = self._bar_data(bar)
             item = KlineData(date_time=datetime.fromisoformat(data["date_time"]), **{key: Decimal(str(data[key])) for key in ("open", "high", "low", "close", "volume", "hold")})
-            await save_klines(session, symbol, [item], overwrite=False)
+            await save_klines(session, exchange, contract, [item], overwrite=False)
             await session.commit()
             await self._broadcast({"type": "completed", "symbol": symbol, "data": data})
 

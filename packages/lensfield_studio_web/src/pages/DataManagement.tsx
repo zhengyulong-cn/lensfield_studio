@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Checkbox, CheckboxGroup, TextField } from '@radix-ui/themes'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { contractKey, contractRef, contractLabel } from '../components/chart-workspace/watchlists'
 
-type Contract = { symbol: string; count: number; first: string; last: string }
-type Watchlist = { id: number; name: string; symbols: string[] }
-type Result = { symbol: string; processed?: number; error?: string }
+type Contract = { exchange: string; contract: string; count: number; first: string; last: string }
+type Watchlist = { id: number; name: string; contracts: { exchange: string; contract: string }[] }
+type Result = { exchange: string; contract: string; processed?: number; error?: string }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`/api/v1/market-data${path}`, {
@@ -33,7 +34,8 @@ export default function DataManagement() {
     },
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['futures-contracts'] }) },
   })
-  const [symbol, setSymbol] = useState('')
+  const [exchange, setExchange] = useState('')
+  const [contract, setContract] = useState('')
   const [dataLength, setDataLength] = useState(1000)
   const dataQuery = useQuery({
     queryKey: ['market-data-management'],
@@ -59,7 +61,7 @@ export default function DataManagement() {
   }
   const availableSymbols = [
     ...new Set(
-      lists.filter((list) => selectedLists.includes(list.id)).flatMap((list) => list.symbols),
+      lists.filter((list) => selectedLists.includes(list.id)).flatMap((list) => list.contracts.map(contractKey)),
     ),
   ].sort()
   const activeSelection = selectedSymbols.filter((value) => availableSymbols.includes(value))
@@ -67,15 +69,15 @@ export default function DataManagement() {
   function toggleList(list: Watchlist, checked: boolean) {
     if (checked) {
       setSelectedLists((current) => (current.includes(list.id) ? current : [...current, list.id]))
-      setSelectedSymbols((current) => [...new Set([...current, ...list.symbols])])
+      setSelectedSymbols((current) => [...new Set([...current, ...list.contracts.map(contractKey)])])
     } else {
       const remaining = lists.filter(
         (item) => item.id !== list.id && selectedLists.includes(item.id),
       )
-      const retained = new Set(remaining.flatMap((item) => item.symbols))
+      const retained = new Set(remaining.flatMap((item) => item.contracts.map(contractKey)))
       setSelectedLists((current) => current.filter((id) => id !== list.id))
       setSelectedSymbols((current) =>
-        current.filter((symbol) => !list.symbols.includes(symbol) || retained.has(symbol)),
+        current.filter((symbol) => !list.contracts.some((x) => contractKey(x) === symbol) || retained.has(symbol)),
       )
     }
   }
@@ -89,15 +91,15 @@ export default function DataManagement() {
     setError('')
     setMessage('')
     try {
-      const result = await request<{ processed_symbols: Result[] }>('/sync-batch', {
+      const result = await request<{ processed_contracts: Result[] }>('/sync-batch', {
         method: 'POST',
-        body: JSON.stringify({ symbols: values, data_length: dataLength }),
+        body: JSON.stringify({ contracts: values.map(contractRef), data_length: dataLength }),
       })
-      const failed = result.processed_symbols.filter((item) => item.error)
+      const failed = result.processed_contracts.filter((item) => item.error)
       setMessage(
-        `${label}完成：${result.processed_symbols.length - failed.length} 个成功${failed.length ? `，${failed.length} 个失败` : ''}。`,
+        `${label}完成：${result.processed_contracts.length - failed.length} 个成功${failed.length ? `，${failed.length} 个失败` : ''}。`,
       )
-      if (failed.length) setError(failed.map((item) => `${item.symbol}: ${item.error}`).join('；'))
+      if (failed.length) setError(failed.map((item) => `${item.exchange}.${item.contract}: ${item.error}`).join('；'))
       await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : '同步失败。')
@@ -110,10 +112,11 @@ export default function DataManagement() {
     setError('')
     setMessage('')
     try {
-      const result = await request<{ deleted: number }>(`/contracts/${encodeURIComponent(value)}`, {
+      const ref = contractRef(value)
+      const result = await request<{ deleted: number }>(`/contracts/${encodeURIComponent(ref.exchange)}/${encodeURIComponent(ref.contract)}`, {
         method: 'DELETE',
       })
-      setMessage(`${value} 已删除 ${result.deleted} 根 K 线。`)
+      setMessage(`${ref.contract} 已删除 ${result.deleted} 根 K 线。`)
       await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : '删除失败。')
@@ -126,11 +129,12 @@ export default function DataManagement() {
     setError('')
     setMessage('')
     try {
+      const ref = contractRef(value)
       const result = await request<{ processed: number }>(
-        `/contracts/${encodeURIComponent(value)}/update`,
+        `/contracts/${encodeURIComponent(ref.exchange)}/${encodeURIComponent(ref.contract)}/update`,
         { method: 'POST' },
       )
-      setMessage(`${value} 已更新到最新，处理 ${result.processed} 根 K 线。`)
+      setMessage(`${ref.contract} 已更新到最新，处理 ${result.processed} 根 K 线。`)
       await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : '更新失败。')
@@ -140,7 +144,7 @@ export default function DataManagement() {
   }
   async function syncSingle(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    await syncSymbols([symbol.trim()], '单合约同步')
+    await syncSymbols([contractKey({ exchange: exchange.trim(), contract: contract.trim() })], '单合约同步')
   }
 
   return (
@@ -166,23 +170,24 @@ export default function DataManagement() {
         </p>
         <div className="mt-4 flex flex-wrap gap-4">
           {lists.map((list) => {
+            const listValues = list.contracts.map(contractKey)
             const selectedCount = selectedLists.includes(list.id)
-              ? list.symbols.filter((symbol) => activeSelection.includes(symbol)).length
+              ? listValues.filter((symbol) => activeSelection.includes(symbol)).length
               : 0
             const checked =
               selectedCount === 0
                 ? false
-                : selectedCount === list.symbols.length
+                : selectedCount === listValues.length
                   ? true
                   : 'indeterminate'
             return (
               <label key={list.id} className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={checked}
-                  disabled={!list.symbols.length}
+                  disabled={!list.contracts.length}
                   onCheckedChange={(value) => toggleList(list, value === true)}
                 />
-                {list.name}（{list.symbols.length}）
+                {list.name}（{list.contracts.length}）
               </label>
             )
           })}
@@ -197,7 +202,7 @@ export default function DataManagement() {
           {availableSymbols.map((value) => (
             <label key={value} className="flex items-center gap-2 text-sm">
               <CheckboxGroup.Item value={value} />
-              {value}
+              {contractLabel(value)}
             </label>
           ))}
           {selectedLists.length > 0 && !availableSymbols.length && (
@@ -233,15 +238,16 @@ export default function DataManagement() {
         className="mt-6 grid gap-4 rounded-xl border border-slate-200 p-6 sm:grid-cols-3"
       >
         <label className="text-sm font-medium">
-          单个合约
+          交易所
           <TextField.Root
             required
-            value={symbol}
-            onChange={(event) => setSymbol(event.target.value)}
-            placeholder="例如 DCE.jm2701"
+            value={exchange}
+            onChange={(event) => setExchange(event.target.value)}
+            placeholder="例如 DCE"
             className="mt-2"
           />
         </label>
+        <label className="text-sm font-medium">合约代码<TextField.Root required value={contract} onChange={(event) => setContract(event.target.value)} placeholder="例如 jm2701" className="mt-2" /></label>
         <label className="text-sm font-medium">
           获取最近条数（单个及批量）
           <TextField.Root
@@ -289,8 +295,8 @@ export default function DataManagement() {
             </thead>
             <tbody>
               {contracts.map((item) => (
-                <tr key={item.symbol} className="border-t border-slate-100">
-                  <td className="p-4 font-medium">{item.symbol}</td>
+                <tr key={contractKey(item)} className="border-t border-slate-100">
+                  <td className="p-4 font-medium">{item.exchange}.{item.contract}</td>
                   <td className="p-4">{item.count}</td>
                   <td className="p-4">
                     {new Date(item.first).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
@@ -301,14 +307,14 @@ export default function DataManagement() {
                   <td className="p-4">
                     <button
                       disabled={busy}
-                      onClick={() => void update(item.symbol)}
+                      onClick={() => void update(contractKey(item))}
                       className="mr-3 text-teal-700 hover:underline disabled:opacity-50"
                     >
                       更新
                     </button>
                     <button
                       disabled={busy}
-                      onClick={() => setDeleteSymbol(item.symbol)}
+                      onClick={() => setDeleteSymbol(contractKey(item))}
                       className="text-red-700 hover:underline disabled:opacity-50"
                     >
                       删除
@@ -324,7 +330,7 @@ export default function DataManagement() {
       <ConfirmDialog
         open={deleteSymbol !== null}
         title="删除 K 线数据"
-        description={`确定删除 ${deleteSymbol ?? ''} 的全部 5 分钟 K 线吗？`}
+        description={`确定删除 ${deleteSymbol ? contractLabel(deleteSymbol) : ''} 的全部 5 分钟 K 线吗？`}
         onClose={() => setDeleteSymbol(null)}
         onConfirm={() => {
           if (deleteSymbol !== null) void remove(deleteSymbol)

@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from app.services.data_provider.data_provider import DataProvider
 from app.services.data_provider.data_models import KlineData
 from app.infrastructure.dependencies import get_mysql_session
-from app.infrastructure.kline_repository import get_aggregation_klines, get_klines as get_stored_klines, split_symbol
+from app.infrastructure.kline_repository import get_aggregation_klines, get_klines as get_stored_klines, make_symbol, split_symbol
 from app.services.kline_aggregation import aggregate_by_count
 from app.infrastructure.future_instrument_repository import list_instruments, replace_active_instruments
 
@@ -33,7 +33,7 @@ async def _live_period_data(websocket: WebSocket, symbol: str, interval_seconds:
             volume=Decimal(str(payload["volume"])), hold=Decimal(str(payload["hold"])),
         )
         async with websocket.app.state.mysql_session_factory() as session:
-            rows = await get_aggregation_klines(session, symbol, bars_per_candle * 6 + 100)
+            rows = await get_aggregation_klines(session, *split_symbol(symbol), bars_per_candle * 6 + 100)
         by_time = {row.date_time: row for row in rows}
         by_time[current.date_time] = current
         aggregated = aggregate_by_count(sorted(by_time.values(), key=lambda row: row.date_time), bars_per_candle, 1)
@@ -48,9 +48,9 @@ async def _live_period_data(websocket: WebSocket, symbol: str, interval_seconds:
 
 
 @router.websocket("/stream")
-async def stream_futures(websocket: WebSocket, symbol: str, interval_seconds: int = 300):
+async def stream_futures(websocket: WebSocket, exchange: str, contract: str, interval_seconds: int = 300):
     try:
-        split_symbol(symbol)
+        symbol = make_symbol(exchange, contract)
     except ValueError:
         await websocket.close(code=1008)
         return
@@ -67,16 +67,18 @@ async def stream_futures(websocket: WebSocket, symbol: str, interval_seconds: in
         if not latest:
             latest = await service.redis.get(f"market:tqsdk:tick:last:{symbol}")
         if latest:
-            await websocket.send_json(json.loads(latest))
+            cached = json.loads(latest)
+            cached.pop("symbol", None)
+            await websocket.send_json({**cached, "exchange": exchange, "contract": contract})
         state = "sync_required" if symbol not in service.symbols else "waiting_boundary" if service.thread and service.thread.is_alive() else "disconnected"
-        await websocket.send_json({"type": "status", "symbol": symbol, "status": state})
+        await websocket.send_json({"type": "status", "exchange": exchange, "contract": contract, "status": state})
         bar = service.bars.get(symbol)
         if bar and state != "disconnected":
             data = service._bar_data(bar)
             if interval_seconds != 300:
                 data = await _live_period_data(websocket, symbol, interval_seconds, data)
             if data:
-                await websocket.send_json(jsonable_encoder({"type": "kline", "symbol": symbol, "data": data}))
+                await websocket.send_json(jsonable_encoder({"type": "kline", "exchange": exchange, "contract": contract, "data": data}))
         while True:
             pending_event = asyncio.create_task(queue.get())
             done, _ = await asyncio.wait({receiver, pending_event}, return_when=asyncio.FIRST_COMPLETED)
@@ -94,7 +96,8 @@ async def stream_futures(websocket: WebSocket, symbol: str, interval_seconds: in
                 if data is None:
                     continue
                 event = {**event, "data": data}
-            await websocket.send_json(jsonable_encoder(event))
+            event = {key: value for key, value in event.items() if key != "symbol"}
+            await websocket.send_json(jsonable_encoder({**event, "exchange": exchange, "contract": contract}))
             if event.get("status") == "resync_required":
                 await websocket.close(code=1013)
                 return
@@ -136,7 +139,8 @@ async def sync_futures(request: Request, session: AsyncSession = Depends(get_mys
 @router.get("/klines")
 async def get_klines(
     request: Request,
-    symbol: str = Query(..., min_length=1, pattern=r"^\S+$", description="期货合约代码，例如 DCE.jm2701"),
+    exchange: str = Query(..., min_length=1, max_length=32, pattern=r"^[^.\s]+$"),
+    contract: str = Query(..., min_length=1, max_length=95, pattern=r"^[^.\s]+$"),
     interval_seconds: int = Query(..., gt=0, description="K 线周期，单位为秒"),
     data_length: int = Query(500, gt=0, le=10000, description="返回的 K 线数量"),
     session: AsyncSession = Depends(get_mysql_session),
@@ -145,10 +149,10 @@ async def get_klines(
     if interval_seconds != 300 and bars_per_candle is None:
         raise HTTPException(400, "目前支持 5 分钟、15 分钟、30 分钟、1 小时和 3 小时 K 线")
     try:
-        split_symbol(symbol)
+        make_symbol(exchange, contract)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     if interval_seconds == 300:
-        return await get_stored_klines(session, symbol, data_length)
-    rows = await get_aggregation_klines(session, symbol, data_length * bars_per_candle + 200)
+        return await get_stored_klines(session, exchange, contract, data_length)
+    rows = await get_aggregation_klines(session, exchange, contract, data_length * bars_per_candle + 200)
     return aggregate_by_count(rows, bars_per_candle, data_length)
