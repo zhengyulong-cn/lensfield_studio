@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.infrastructure.dependencies import get_mysql_session
 from app.routers.futures import router
+from app.routers.futures import _live_period_data
 from app.services.data_provider.data_models import KlineData
 
 
@@ -29,6 +30,37 @@ class FakeRealtime:
 
 
 class FuturesRouteTests(unittest.TestCase):
+    def test_live_period_identifies_current_bucket(self):
+        import asyncio
+        from contextlib import asynccontextmanager
+        from types import SimpleNamespace
+
+        @asynccontextmanager
+        async def session_factory():
+            yield object()
+
+        zone = timezone(timedelta(hours=8))
+        start = datetime(2026, 12, 3, 21, 5, tzinfo=zone)
+        def make_bar(index):
+            return KlineData(start + timedelta(minutes=index * 5), *[Decimal(index + 10)] * 4, Decimal("1"), Decimal("2"))
+
+        websocket = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(mysql_session_factory=session_factory)))
+        async def check(interval, count):
+            historical = [make_bar(index) for index in range(count)]
+            current = make_bar(count)
+            payload = {"date_time": current.date_time.isoformat(), "open": current.open, "high": current.high,
+                       "low": current.low, "close": current.close, "volume": current.volume, "hold": current.hold}
+            with patch("app.routers.futures.get_aggregation_klines", new_callable=AsyncMock, return_value=historical):
+                return await _live_period_data(websocket, "DCE.jm2701", interval, payload)
+
+        for interval, count in ((900, 3), (1800, 6), (3600, 12), (10800, 36)):
+            with self.subTest(interval=interval):
+                partial = asyncio.run(check(interval, 2))
+                self.assertEqual(partial["bucket_start"], start.isoformat())
+                self.assertEqual(partial["date_time"], (start + timedelta(minutes=10)).isoformat())
+                next_bucket = asyncio.run(check(interval, count))
+                self.assertEqual(next_bucket["bucket_start"], (start + timedelta(minutes=5 * count)).isoformat())
+
     def test_websocket_snapshot_serializes_all_periods(self):
         from contextlib import asynccontextmanager
 

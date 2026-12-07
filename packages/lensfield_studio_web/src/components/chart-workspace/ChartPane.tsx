@@ -47,7 +47,7 @@ export default function ChartPane({ symbol, interval }: Props) {
 }
 
 function ChartPaneContent({ symbol, interval }: Props) {
-  const [live, setLive] = useState<KlineChartData | null>(null)
+  const [live, setLive] = useState<{ candle: KlineChartData; bucketStart: number | null } | null>(null)
   const [status, setStatus] = useState('连接中')
   const [price, setPrice] = useState<number | null>(null)
   const query = useQuery({
@@ -90,7 +90,10 @@ function ChartPaneContent({ symbol, interval }: Props) {
             close: Number(row.close),
           }
           if (message.type === 'kline') {
-            setLive(candle)
+            const bucketStart = typeof row.bucket_start === 'string'
+              ? Math.floor(Date.parse(row.bucket_start) / 1000)
+              : null
+            setLive({ candle, bucketStart: bucketStart !== null && Number.isFinite(bucketStart) ? bucketStart : null })
             setStatus('实时更新')
           } else {
             setLive(null)
@@ -113,7 +116,14 @@ function ChartPaneContent({ symbol, interval }: Props) {
     }
   }, [symbol, interval, hasData, refetch])
   const candleMap = new Map((query.data ?? []).map((candle) => [Number(candle.time), candle]))
-  if (live) candleMap.set(Number(live.time), live)
+  if (live) {
+    if (live.bucketStart !== null) {
+      for (const time of candleMap.keys()) {
+        if (time >= live.bucketStart && time <= Number(live.candle.time)) candleMap.delete(time)
+      }
+    }
+    candleMap.set(Number(live.candle.time), live.candle)
+  }
   const candles = [...candleMap.entries()].sort(([a], [b]) => a - b).map(([, candle]) => candle)
   return (
     <section

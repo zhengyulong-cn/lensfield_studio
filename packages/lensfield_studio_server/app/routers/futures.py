@@ -14,7 +14,7 @@ from app.services.data_provider.data_provider import DataProvider
 from app.services.data_provider.data_models import KlineData
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.kline_repository import get_aggregation_klines, get_klines as get_stored_klines, make_symbol, split_symbol
-from app.services.kline_aggregation import aggregate_by_count
+from app.services.kline_aggregation import _trading_day, aggregate_by_count
 from app.infrastructure.future_instrument_repository import list_instruments, replace_active_instruments
 
 router = APIRouter(prefix="/futures", tags=["futures"])
@@ -36,11 +36,14 @@ async def _live_period_data(websocket: WebSocket, symbol: str, interval_seconds:
             rows = await get_aggregation_klines(session, *split_symbol(symbol), bars_per_candle * 6 + 100)
         by_time = {row.date_time: row for row in rows}
         by_time[current.date_time] = current
-        aggregated = aggregate_by_count(sorted(by_time.values(), key=lambda row: row.date_time), bars_per_candle, 1)
+        ordered = sorted(by_time.values(), key=lambda row: row.date_time)
+        aggregated = aggregate_by_count(ordered, bars_per_candle, 1)
         if not aggregated:
             return None
         row = aggregated[-1]
-        return {"date_time": row.date_time.isoformat(), "open": row.open, "high": row.high, "low": row.low, "close": row.close, "volume": row.volume, "hold": row.hold}
+        day_rows = [item for item in ordered if _trading_day(item.date_time) == _trading_day(row.date_time)]
+        bucket_start = day_rows[((len(day_rows) - 1) // bars_per_candle) * bars_per_candle].date_time
+        return {"date_time": row.date_time.isoformat(), "bucket_start": bucket_start.isoformat(), "open": row.open, "high": row.high, "low": row.low, "close": row.close, "volume": row.volume, "hold": row.hold}
     except Exception:
         logger = __import__("logging").getLogger(__name__)
         logger.exception("Failed to aggregate live %s K line for %s", interval_seconds, symbol)
