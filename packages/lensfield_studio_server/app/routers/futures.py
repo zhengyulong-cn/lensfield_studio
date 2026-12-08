@@ -13,12 +13,21 @@ from starlette.concurrency import run_in_threadpool
 from app.services.data_provider.data_provider import DataProvider
 from app.services.data_provider.data_models import KlineData
 from app.infrastructure.dependencies import get_mysql_session
-from app.infrastructure.kline_repository import get_aggregation_klines, get_klines as get_stored_klines, make_symbol, split_symbol
+from app.infrastructure.kline_repository import BEIJING, get_aggregation_klines, get_klines as get_stored_klines, make_symbol, split_symbol
 from app.services.kline_aggregation import _trading_day, aggregate_by_count
 from app.infrastructure.future_instrument_repository import list_instruments, replace_active_instruments
 
 router = APIRouter(prefix="/futures", tags=["futures"])
 logger = logging.getLogger(__name__)
+
+
+def _is_current_realtime_bar(bar: dict, now: datetime | None = None) -> bool:
+    start = bar.get("start")
+    if not isinstance(start, datetime):
+        return False
+    now = now or datetime.now(start.tzinfo or BEIJING)
+    current_start = now.replace(minute=now.minute // 5 * 5, second=0, microsecond=0)
+    return start == current_start
 
 
 async def _live_period_data(websocket: WebSocket, symbol: str, interval_seconds: int, payload: dict) -> dict | None:
@@ -76,7 +85,7 @@ async def stream_futures(websocket: WebSocket, exchange: str, contract: str, int
         state = "sync_required" if symbol not in service.symbols else "waiting_boundary" if service.thread and service.thread.is_alive() else "disconnected"
         await websocket.send_json({"type": "status", "exchange": exchange, "contract": contract, "status": state})
         bar = service.bars.get(symbol)
-        if bar and state != "disconnected":
+        if bar and state != "disconnected" and _is_current_realtime_bar(bar):
             data = service._bar_data(bar)
             if interval_seconds != 300:
                 data = await _live_period_data(websocket, symbol, interval_seconds, data)

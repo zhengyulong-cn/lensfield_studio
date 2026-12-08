@@ -62,11 +62,17 @@ function ChartPaneContent({ symbol, interval }: Props) {
     let socket: WebSocket | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     function connect() {
+      if (stopped) return
       const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:'
-      socket = new WebSocket(
+      const currentSocket = new WebSocket(
         `${scheme}//${location.host}/api/v1/futures/stream?${new URLSearchParams({ ...contractRef(symbol), interval_seconds: String(interval) })}`,
       )
-      socket.onmessage = (event) => {
+      socket = currentSocket
+      currentSocket.onopen = () => {
+        if (stopped) currentSocket.close()
+      }
+      currentSocket.onmessage = (event) => {
+        if (stopped) return
         const message = JSON.parse(event.data)
         if (message.type === 'tick' || message.type === 'quote') setPrice(message.last_price)
         if (message.type === 'status') {
@@ -101,7 +107,7 @@ function ChartPaneContent({ symbol, interval }: Props) {
           }
         }
       }
-      socket.onclose = () => {
+      currentSocket.onclose = () => {
         if (!stopped) {
           setStatus('已断开，重连中')
           timer = setTimeout(connect, 3000)
@@ -112,17 +118,20 @@ function ChartPaneContent({ symbol, interval }: Props) {
     return () => {
       stopped = true
       if (timer) clearTimeout(timer)
-      socket?.close()
+      if (socket?.readyState === WebSocket.OPEN) socket.close()
     }
   }, [symbol, interval, hasData, refetch])
   const candleMap = new Map((query.data ?? []).map((candle) => [Number(candle.time), candle]))
   if (live) {
-    if (live.bucketStart !== null) {
-      for (const time of candleMap.keys()) {
-        if (time >= live.bucketStart && time <= Number(live.candle.time)) candleMap.delete(time)
+    const historicalLatest = Math.max(...candleMap.keys(), -Infinity)
+    if (Number(live.candle.time) > historicalLatest) {
+      if (live.bucketStart !== null) {
+        for (const time of candleMap.keys()) {
+          if (time >= live.bucketStart && time <= Number(live.candle.time)) candleMap.delete(time)
+        }
       }
+      candleMap.set(Number(live.candle.time), live.candle)
     }
-    candleMap.set(Number(live.candle.time), live.candle)
   }
   const candles = [...candleMap.entries()].sort(([a], [b]) => a - b).map(([, candle]) => candle)
   return (

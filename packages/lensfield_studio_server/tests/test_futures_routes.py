@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.infrastructure.dependencies import get_mysql_session
 from app.routers.futures import router
-from app.routers.futures import _live_period_data
+from app.routers.futures import _is_current_realtime_bar, _live_period_data
 from app.services.data_provider.data_models import KlineData
 
 
@@ -30,6 +30,12 @@ class FakeRealtime:
 
 
 class FuturesRouteTests(unittest.TestCase):
+    def test_only_current_five_minute_bar_is_live(self):
+        zone = timezone(timedelta(hours=8))
+        now = datetime(2026, 12, 3, 16, 47, tzinfo=zone)
+        self.assertFalse(_is_current_realtime_bar({"start": now.replace(hour=14, minute=55)}, now))
+        self.assertTrue(_is_current_realtime_bar({"start": now.replace(minute=45)}, now))
+
     def test_live_period_identifies_current_bucket(self):
         import asyncio
         from contextlib import asynccontextmanager
@@ -74,7 +80,7 @@ class FuturesRouteTests(unittest.TestCase):
         app.state.mysql_session_factory = session_factory
         start = datetime(2026, 12, 3, 21, 5, tzinfo=timezone(timedelta(hours=8)))
         historical = [KlineData(start, *[Decimal("9.5")] * 6)]
-        with patch("app.routers.futures.get_aggregation_klines", new_callable=AsyncMock, return_value=historical):
+        with patch("app.routers.futures.get_aggregation_klines", new_callable=AsyncMock, return_value=historical), patch("app.routers.futures._is_current_realtime_bar", return_value=True):
             with TestClient(app) as client:
                 for interval in (300, 900, 1800, 3600, 10800):
                     with self.subTest(interval=interval):

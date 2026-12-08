@@ -54,11 +54,15 @@ export default function WatchlistPanel({
     let stopped = false
     setQuotes({})
     function connect(code: string) {
+      if (stopped) return
       const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:'
       const socket = new WebSocket(
         `${scheme}//${location.host}/api/v1/futures/stream?${new URLSearchParams({ ...contractRef(code), interval_seconds: '300' })}`,
       )
       sockets.set(code, socket)
+      socket.onopen = () => {
+        if (stopped) socket.close()
+      }
       socket.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data)
@@ -86,7 +90,10 @@ export default function WatchlistPanel({
         if (!stopped)
           timers.set(
             code,
-            setTimeout(() => connect(code), 3000),
+            setTimeout(() => {
+              timers.delete(code)
+              connect(code)
+            }, 3000),
           )
       }
     }
@@ -94,7 +101,9 @@ export default function WatchlistPanel({
     return () => {
       stopped = true
       timers.forEach(clearTimeout)
-      sockets.forEach((socket) => socket.close())
+      sockets.forEach((socket) => {
+        if (socket.readyState === WebSocket.OPEN) socket.close()
+      })
     }
   }, [symbolsKey])
 
