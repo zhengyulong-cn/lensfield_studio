@@ -9,16 +9,6 @@ from app.services.data_provider.data_models import KlineData
 SHADOW_PERIOD = 150
 
 
-class EmaGapState(StrEnum):
-    BULLISH_GROWING = "BULLISH_GROWING"
-    BULLISH_WEAKENING = "BULLISH_WEAKENING"
-    BEARISH_GROWING = "BEARISH_GROWING"
-    BEARISH_WEAKENING = "BEARISH_WEAKENING"
-    BULLISH = "BULLISH"
-    BEARISH = "BEARISH"
-    INSUFFICIENT_DATA = "INSUFFICIENT_DATA"
-
-
 class MacdState(StrEnum):
     RED_GROWING = "RED_GROWING"
     RED_WEAKENING = "RED_WEAKENING"
@@ -57,9 +47,6 @@ class AdxState(StrEnum):
 
 
 STATE_LABELS = {
-    EmaGapState.BULLISH_GROWING: "多头生长", EmaGapState.BULLISH_WEAKENING: "多头衰弱",
-    EmaGapState.BEARISH_GROWING: "空头生长", EmaGapState.BEARISH_WEAKENING: "空头衰弱",
-    EmaGapState.BULLISH: "多头", EmaGapState.BEARISH: "空头", EmaGapState.INSUFFICIENT_DATA: "数据不足",
     MacdState.RED_GROWING: "红柱增强", MacdState.RED_WEAKENING: "红柱减弱",
     MacdState.GREEN_GROWING: "绿柱增强", MacdState.GREEN_WEAKENING: "绿柱减弱",
     MacdState.NO_CONTINUOUS_CHANGE: "无连续变化", MacdState.INSUFFICIENT_DATA: "数据不足",
@@ -96,46 +83,6 @@ def _trend(values: list[Decimal], increasing: bool) -> bool:
         (values[index] > values[index - 1] if increasing else values[index] < values[index - 1])
         for index in range(1, 3)
     )
-
-
-def _condition_one(closes: list[Decimal]) -> dict[str, Any]:
-    ema20 = _ema(closes, 20)
-    ema120 = _ema(closes, 120)
-    differences = [short - long for short, long in zip(ema20, ema120)]
-    state: EmaGapState | None = None
-    previous_sign = 0
-    for index, difference in enumerate(differences):
-        sign = 1 if difference > 0 else -1 if difference < 0 else 0
-        if sign == 0:
-            continue
-        if previous_sign == 1 and sign == -1:
-            state = EmaGapState.BEARISH_GROWING
-        elif previous_sign == -1 and sign == 1:
-            state = EmaGapState.BULLISH_GROWING
-        elif sign == 1:
-            recent = differences[max(0, index - 2): index + 1]
-            if _trend(recent, True):
-                state = EmaGapState.BULLISH_GROWING
-            elif _trend(recent, False):
-                state = EmaGapState.BULLISH_WEAKENING
-            elif state is None:
-                state = EmaGapState.BULLISH
-        else:
-            recent = differences[max(0, index - 2): index + 1]
-            if _trend(recent, False):
-                state = EmaGapState.BEARISH_GROWING
-            elif _trend(recent, True):
-                state = EmaGapState.BEARISH_WEAKENING
-            elif state is None:
-                state = EmaGapState.BEARISH
-        previous_sign = sign
-    return {
-        "state": state or EmaGapState.INSUFFICIENT_DATA,
-        "stateLabel": STATE_LABELS[state or EmaGapState.INSUFFICIENT_DATA],
-        "ema20": ema20[-1] if ema20 else None,
-        "ema120": ema120[-1] if ema120 else None,
-        "difference": differences[-1] if differences else None,
-    }
 
 
 def _condition_two(bars: list[KlineData]) -> dict[str, Any]:
@@ -236,15 +183,13 @@ def scan_bars(symbol: str, bars: list[KlineData]) -> dict[str, Any]:
     if not bars:
         return {"symbol": symbol, "error": "暂无 30 分钟 K 线数据"}
     closes = [bar.close for bar in bars]
-    ema_gap = _condition_one(closes) if len(bars) >= 120 else {"state": EmaGapState.INSUFFICIENT_DATA, "stateLabel": "数据不足（至少120根）"}
     engulfing = {**_condition_two(bars), "shadow_ready": len(bars) >= SHADOW_PERIOD}
     macd = _condition_three(closes) if len(bars) >= 20 else {"state": MacdState.INSUFFICIENT_DATA, "stateLabel": "数据不足（至少20根）"}
     adx = _condition_four(bars)
-    conclusion = _conclusion(ema_gap["state"], engulfing["signals"], macd["state"])
+    conclusion = _conclusion(engulfing["signals"], macd["state"])
     return {
         "symbol": symbol,
         "time": bars[-1].date_time,
-        "emaGap": ema_gap,
         "engulfing": engulfing,
         "macd": macd,
         "adx": adx,
@@ -252,19 +197,17 @@ def scan_bars(symbol: str, bars: list[KlineData]) -> dict[str, Any]:
     }
 
 
-def _conclusion(ema_state: str, signals: list[dict[str, Any]], macd_state: str) -> dict[str, Any]:
-    """Apply EMA direction, candle marker, and MACD filters to one conclusion."""
-    if ema_state == EmaGapState.INSUFFICIENT_DATA or not isinstance(ema_state, EmaGapState) or not signals:
+def _conclusion(signals: list[dict[str, Any]], macd_state: MacdState) -> dict[str, Any]:
+    """Apply candle marker and MACD filters to one conclusion."""
+    if not signals:
         return {"state": ConclusionState.NOT_AVAILABLE, "stateLabel": STATE_LABELS[ConclusionState.NOT_AVAILABLE], "marker": None, "distance": None}
     nearest = min(signals, key=lambda signal: signal["distance"])
-    bullish_ema = ema_state in {EmaGapState.BULLISH, EmaGapState.BULLISH_GROWING, EmaGapState.BULLISH_WEAKENING}
     bullish_marker = nearest["marker"] in {CandleSignal.BULLISH_ENGULFING, CandleSignal.LONG_LOWER_SHADOW}
-    ema_aligned = bullish_marker == bullish_ema
     macd_aligned = (
         macd_state in {MacdState.GREEN_WEAKENING, MacdState.RED_GROWING} if bullish_marker
         else macd_state in {MacdState.RED_WEAKENING, MacdState.GREEN_GROWING}
     )
-    state = ConclusionState.POTENTIAL_OPPORTUNITY if ema_aligned and macd_aligned else ConclusionState.NEEDS_ADJUSTMENT
+    state = ConclusionState.POTENTIAL_OPPORTUNITY if macd_aligned else ConclusionState.NEEDS_ADJUSTMENT
     return {
         "state": state,
         "stateLabel": STATE_LABELS[state],
@@ -272,6 +215,5 @@ def _conclusion(ema_state: str, signals: list[dict[str, Any]], macd_state: str) 
         "markerLabel": nearest.get("markerLabel", CANDLE_MARKERS[nearest["marker"]]),
         "distance": nearest["distance"],
         "time": nearest.get("time"),
-        "ema_aligned": ema_aligned,
         "macd_aligned": macd_aligned,
     }

@@ -4,7 +4,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from app.services.data_provider.data_models import KlineData
-from app.services.signal_scanner import AdxMode, AdxState, EmaGapState, MacdState, CandleSignal, _condition_one, _condition_two, _condition_three, _condition_four, _trend, scan_bars
+from app.services.signal_scanner import AdxMode, AdxState, MacdState, CandleSignal, _condition_two, _condition_three, _condition_four, _trend, scan_bars
 
 
 def candle(index, open_price, close, high, low):
@@ -25,16 +25,13 @@ class ScannerTests(unittest.TestCase):
         self.assertFalse(_trend(list(map(Decimal, [1, 3, 2])), True))
         self.assertFalse(_trend(list(map(Decimal, [1, 1, 2])), True))
 
-    def test_ema_growing_and_falling(self):
-        rising = [Decimal(index) for index in range(1, 150)]
-        self.assertEqual(_condition_one(rising)["state"], EmaGapState.BULLISH_GROWING)
-        self.assertEqual(_condition_one(list(reversed(rising)))["state"], EmaGapState.BEARISH_GROWING)
+    def test_empty_scan(self):
         self.assertEqual(scan_bars("DCE.x", [])["error"], "暂无 30 分钟 K 线数据")
 
-    def test_scan_result_uses_ema_gap_field(self):
+    def test_scan_result_omits_ema_gap(self):
         result = scan_bars('DCE.x', [candle(0, '10', '11', '11', '10')])
-        self.assertIn('emaGap', result)
-        self.assertNotIn('ema', result)
+        self.assertNotIn('emaGap', result)
+        self.assertNotIn('ema_aligned', result['conclusion'])
 
     def test_adx_returns_unknown_with_insufficient_history(self):
         result = _condition_four([candle(index, '10', '11', '11', '10') for index in range(10)])

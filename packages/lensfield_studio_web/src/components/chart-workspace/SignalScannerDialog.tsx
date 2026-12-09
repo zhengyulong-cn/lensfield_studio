@@ -9,7 +9,6 @@ type ScanResult = {
   contractName: string
   time?: string
   error?: string
-  emaGap?: { state: string; stateLabel?: string }
   engulfing?: { signals: Signal[]; shadow_ready: boolean }
   macd?: { state: string; stateLabel?: string }
   adx?: { state: string; stateLabel?: string; adx?: number | string; mode?: string }
@@ -23,7 +22,7 @@ type ScanResult = {
   }
 }
 type ScanCache = { watchlistId: number; updatedAt: string; results: ScanResult[] }
-const SCAN_CACHE_PREFIX = 'lensfield:signal-scan:v2:'
+const SCAN_CACHE_PREFIX = 'lensfield:signal-scan:v3:'
 
 export default function SignalScannerDialog({
   open,
@@ -108,7 +107,7 @@ export default function SignalScannerDialog({
           </Dialog.Close>
         </div>
         <p className="mt-2 text-sm text-slate-500">
-          30 分钟 K 线 · EMA20/120 · 包含形态 · MACD（4, 20, 12）
+          30 分钟 K 线 · 包含形态 · MACD（4, 20, 12）· ADX
         </p>
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <label className="text-sm font-medium" htmlFor="scan-list">
@@ -159,7 +158,6 @@ export default function SignalScannerDialog({
               <Table.Row>
                 <Table.ColumnHeaderCell className="w-32">合约</Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell className="w-40">K线时间</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell className="w-40">EMA20和EMA120状态</Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell className="w-96">最近包含 / 影线</Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell className="w-32">MACD 柱</Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell className="w-32">ADX 状态</Table.ColumnHeaderCell>
@@ -176,12 +174,11 @@ export default function SignalScannerDialog({
                       : '—'}
                   </Table.Cell>
                   {row.error ? (
-                    <Table.Cell colSpan={5} className="text-slate-500">
+                    <Table.Cell colSpan={4} className="text-slate-500">
                       {row.error}
                     </Table.Cell>
                   ) : (
                     <>
-                      <Table.Cell>{row.emaGap?.stateLabel ?? row.emaGap?.state}</Table.Cell>
                       <Table.Cell>
                         {row.engulfing?.signals.length ? (
                           <div className="flex flex-wrap gap-2">
