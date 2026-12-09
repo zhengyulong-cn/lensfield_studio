@@ -7,11 +7,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, update
 from starlette.concurrency import run_in_threadpool
 
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.kline_repository import delete_contract_klines, list_contracts, save_klines
 from app.infrastructure.watchlist_repository import get_lists
+from app.infrastructure.future_instrument_repository import future_instruments
 
 router = APIRouter(prefix="/market-data", tags=["market-data"])
 BEIJING = timezone(timedelta(hours=8))
@@ -25,6 +27,10 @@ class SyncRequest(BaseModel):
 class BatchSyncRequest(BaseModel):
     contracts: list[SyncRequest] = Field(min_length=1, max_length=200)
     data_length: int = Field(default=1000, ge=1, le=10000)
+
+
+class RealtimeSetting(BaseModel):
+    enabled: bool
 
 
 
@@ -96,6 +102,21 @@ async def delete_contract(exchange: str, contract: str, request: Request, sessio
 @router.get("/contracts")
 async def contracts(session: Annotated[AsyncSession, Depends(get_mysql_session)]):
     rows = await list_contracts(session)
-    return [{"exchange": r["exchange"], "contract": r["contract"], "count": r["count"],
+    return [{"exchange": r["exchange"], "contract": r["contract"], "count": r["count"], "realtime_enabled": r["realtime_enabled"],
              "first": r["first"].replace(tzinfo=BEIJING),
              "last": r["last"].replace(tzinfo=BEIJING)} for r in rows]
+
+
+@router.patch("/contracts/{exchange}/{contract}/realtime")
+async def set_realtime(exchange: str, contract: str, body: RealtimeSetting, request: Request, session: Annotated[AsyncSession, Depends(get_mysql_session)]):
+    exists = (await session.execute(select(future_instruments.c.exchange).where(
+        future_instruments.c.exchange == exchange, future_instruments.c.contract == contract,
+    ))).scalar_one_or_none()
+    if exists is None:
+        raise HTTPException(404, "合约信息不存在，请先同步合约列表")
+    await session.execute(update(future_instruments).where(
+        future_instruments.c.exchange == exchange, future_instruments.c.contract == contract,
+    ).values(realtime_enabled=body.enabled))
+    await session.commit()
+    await request.app.state.realtime.set_realtime_enabled(f"{exchange}.{contract}", body.enabled)
+    return {"exchange": exchange, "contract": contract, "realtime_enabled": body.enabled}

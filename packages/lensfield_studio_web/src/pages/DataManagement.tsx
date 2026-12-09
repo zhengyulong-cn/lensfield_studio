@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Checkbox, CheckboxGroup, TextField } from '@radix-ui/themes'
+import { Button, Checkbox, CheckboxGroup, Switch, TextField } from '@radix-ui/themes'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { contractKey, contractRef, contractLabel } from '../components/chart-workspace/watchlists'
 
-type Contract = { exchange: string; contract: string; count: number; first: string; last: string }
+type Contract = { exchange: string; contract: string; count: number; first: string; last: string; realtime_enabled: boolean | null }
 type Watchlist = { id: number; name: string; contracts: { exchange: string; contract: string }[] }
 type Result = { exchange: string; contract: string; processed?: number; error?: string }
 
@@ -55,9 +55,27 @@ export default function DataManagement() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [deleteSymbol, setDeleteSymbol] = useState<string | null>(null)
+  const [savingRealtime, setSavingRealtime] = useState<string[]>([])
 
   async function refresh() {
     await dataQuery.refetch({ throwOnError: true })
+  }
+
+  async function setRealtime(item: Contract, enabled: boolean) {
+    const key = contractKey(item)
+    setSavingRealtime((current) => [...current, key])
+    setError('')
+    try {
+      await request(`/contracts/${encodeURIComponent(item.exchange)}/${encodeURIComponent(item.contract)}/realtime`, {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled }),
+      })
+      await refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '更新实时采集设置失败。')
+    } finally {
+      setSavingRealtime((current) => current.filter((value) => value !== key))
+    }
   }
   const availableSymbols = [
     ...new Set(
@@ -282,6 +300,7 @@ export default function DataManagement() {
         <p className="mt-1 text-sm text-slate-500">
           更新会获取该合约可用的最新 K 线；删除会移除该合约的 5 分钟数据。
         </p>
+        <p className="mt-1 text-sm text-slate-500">只有开启实时采集且已有 5 分钟 K 线的合约会进入后台行情采集。合约信息缺失时请先同步合约列表。</p>
         <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-500">
@@ -290,6 +309,7 @@ export default function DataManagement() {
                 <th className="p-4">数量</th>
                 <th className="p-4">最早</th>
                 <th className="p-4">最新</th>
+                <th className="p-4">实时采集</th>
                 <th className="p-4">操作</th>
               </tr>
             </thead>
@@ -303,6 +323,18 @@ export default function DataManagement() {
                   </td>
                   <td className="p-4">
                     {new Date(item.last).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+                  </td>
+                  <td className="p-4">
+                    {item.realtime_enabled === null ? (
+                      <span className="text-xs text-slate-500">未找到合约信息</span>
+                    ) : (
+                      <Switch
+                        aria-label={`${item.exchange} ${item.contract} 实时采集`}
+                        checked={item.realtime_enabled}
+                        disabled={busy || savingRealtime.includes(contractKey(item))}
+                        onCheckedChange={(enabled) => void setRealtime(item, enabled)}
+                      />
+                    )}
                   </td>
                   <td className="p-4">
                     <button

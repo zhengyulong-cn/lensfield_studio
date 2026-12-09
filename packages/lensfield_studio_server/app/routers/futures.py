@@ -85,7 +85,7 @@ async def stream_futures(websocket: WebSocket, exchange: str, contract: str, int
         state = "sync_required" if symbol not in service.symbols else "waiting_boundary" if service.thread and service.thread.is_alive() else "disconnected"
         await websocket.send_json({"type": "status", "exchange": exchange, "contract": contract, "status": state})
         bar = service.bars.get(symbol)
-        if bar and state != "disconnected" and _is_current_realtime_bar(bar):
+        if bar and state != "disconnected" and symbol in service.symbols and _is_current_realtime_bar(bar):
             data = service._bar_data(bar)
             if interval_seconds != 300:
                 data = await _live_period_data(websocket, symbol, interval_seconds, data)

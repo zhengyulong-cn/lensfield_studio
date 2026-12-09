@@ -1,7 +1,8 @@
 """Contract-shaped requests and responses at the API boundary."""
 
 import unittest
-from unittest.mock import AsyncMock, patch
+from datetime import datetime
+from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -53,6 +54,33 @@ class ContractRouteTests(unittest.TestCase):
     def test_watchlist_rejects_old_symbol_request(self):
         response = self.client.post("/watchlists/1/items", json={"symbol": "DCE.a2701"})
         self.assertEqual(response.status_code, 422)
+
+    def test_contract_list_includes_missing_instrument(self):
+        rows = [
+            {"exchange": "DCE", "contract": "a2701", "count": 2, "first": datetime(2026, 1, 1), "last": datetime(2026, 1, 2), "realtime_enabled": True},
+            {"exchange": "CZCE", "contract": "a2701", "count": 1, "first": datetime(2026, 1, 1), "last": datetime(2026, 1, 1), "realtime_enabled": None},
+        ]
+        with patch.object(data_management, "list_contracts", new_callable=AsyncMock, return_value=rows):
+            response = self.client.get("/market-data/contracts")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["realtime_enabled"] for row in response.json()], [True, None])
+
+    def test_realtime_setting_updates_existing_instrument(self):
+        session = Mock()
+        result = Mock()
+        result.scalar_one_or_none.return_value = "DCE"
+        session.execute = AsyncMock(return_value=result)
+        session.commit = AsyncMock()
+        self.app.state.realtime = Mock()
+        self.app.state.realtime.set_realtime_enabled = AsyncMock()
+        self.app.dependency_overrides[get_mysql_session] = lambda: session
+        response = self.client.patch("/market-data/contracts/DCE/a2701/realtime", json={"enabled": True})
+        self.assertEqual(response.json(), {"exchange": "DCE", "contract": "a2701", "realtime_enabled": True})
+        session.commit.assert_awaited_once()
+        self.app.state.realtime.set_realtime_enabled.assert_awaited_once_with("DCE.a2701", True)
+        result.scalar_one_or_none.return_value = None
+        response = self.client.patch("/market-data/contracts/DCE/missing/realtime", json={"enabled": False})
+        self.assertEqual(response.status_code, 404)
 
 
 if __name__ == "__main__":

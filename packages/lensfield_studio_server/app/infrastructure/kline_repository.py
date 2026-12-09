@@ -63,7 +63,13 @@ async def save_klines(session: AsyncSession, exchange: str, contract: str, data:
 
 
 async def list_contracts(session: AsyncSession):
-    query = select(klines.c.exchange, klines.c.contract, func.count().label("count"), func.min(klines.c.date_time).label("first"), func.max(klines.c.date_time).label("last")).where(klines.c.source == "tqsdk").group_by(klines.c.exchange, klines.c.contract).order_by(klines.c.exchange, klines.c.contract)
+    from app.infrastructure.future_instrument_repository import future_instruments
+
+    query = (select(klines.c.exchange, klines.c.contract, func.count().label("count"), func.min(klines.c.date_time).label("first"), func.max(klines.c.date_time).label("last"), future_instruments.c.realtime_enabled)
+             .outerjoin(future_instruments, (klines.c.exchange == future_instruments.c.exchange) & (klines.c.contract == future_instruments.c.contract))
+             .where(klines.c.source == "tqsdk")
+             .group_by(klines.c.exchange, klines.c.contract, future_instruments.c.realtime_enabled)
+             .order_by(klines.c.exchange, klines.c.contract))
     return (await session.execute(query)).mappings().all()
 
 

@@ -1,6 +1,6 @@
 """Persist the latest synchronized futures instrument catalogue."""
 
-from sqlalchemy import Boolean, Column, String, Table, select, update
+from sqlalchemy import Boolean, Column, String, Table, select, text, update
 from sqlalchemy.dialects.mysql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +12,7 @@ future_instruments = Table(
     Column("contract", String(95), primary_key=True),
     Column("contract_name", String(255), nullable=False),
     Column("active", Boolean, nullable=False, default=True),
+    Column("realtime_enabled", Boolean, nullable=False, server_default=text("0")),
 )
 
 

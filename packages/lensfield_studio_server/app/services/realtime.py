@@ -11,6 +11,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from app.infrastructure.future_instrument_repository import future_instruments
 from app.infrastructure.kline_repository import BEIJING, klines, save_klines, split_symbol
 from app.services.data_provider.data_models import KlineData
 from app.services.data_provider.tqsdk_provider.tqsdk_client import TqSdkClientManager
@@ -66,9 +67,39 @@ class RealtimeService:
         await asyncio.gather(*self.tasks, return_exceptions=True)
 
     async def refresh_symbols(self):
+        previous_symbols = self.symbols
         async with self.session_factory() as session:
-            rows = (await session.execute(select(klines.c.exchange, klines.c.contract).distinct())).all()
+            query = (
+                select(klines.c.exchange, klines.c.contract)
+                .join(
+                    future_instruments,
+                    (klines.c.exchange == future_instruments.c.exchange)
+                    & (klines.c.contract == future_instruments.c.contract),
+                )
+                .where(
+                    klines.c.source == "tqsdk",
+                    future_instruments.c.realtime_enabled.is_(True),
+                )
+                .distinct()
+            )
+            rows = (await session.execute(query)).all()
         self.symbols = {f"{exchange}.{contract}" for exchange, contract in rows}
+        for symbol in previous_symbols - self.symbols:
+            self.bars.pop(symbol, None)
+            self.last_ticks.pop(symbol, None)
+            self.generation[symbol] = self.generation.get(symbol, 0) + 1
+
+    async def set_realtime_enabled(self, symbol: str, enabled: bool):
+        if enabled:
+            self.disabled_symbols.discard(symbol)
+            self.bars.pop(symbol, None)
+            self.last_ticks.pop(symbol, None)
+            self.generation[symbol] = self.generation.get(symbol, 0) + 1
+            await self.refresh_symbols()
+            self._ensure_collector()
+            return
+        self.disable_symbol(symbol)
+        await self.refresh_symbols()
 
     async def synchronized(self, symbol):
         self.disabled_symbols.discard(symbol)
@@ -137,6 +168,10 @@ class RealtimeService:
                         except Exception:
                             logger.exception("Tick subscription failed for %s", symbol)
                     api.wait_update(deadline=time.time() + 1)
+                    for stale_symbol in set(serials) - self.symbols:
+                        serials.pop(stale_symbol, None)
+                        last_ids.pop(stale_symbol, None)
+                        quotes.pop(stale_symbol, None)
                     for symbol, serial in serials.items():
                         if symbol not in self.symbols:
                             continue
