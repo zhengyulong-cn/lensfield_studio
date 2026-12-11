@@ -48,7 +48,13 @@ export default function SignalScannerDialog({
       const nextListId = initialListId ?? lists[0]?.id
       let cached: ScanCache | null = null
       if (nextListId) {
-        try { cached = JSON.parse(localStorage.getItem(`${SCAN_CACHE_PREFIX}${nextListId}`) ?? 'null') as ScanCache | null } catch { cached = null }
+        try {
+          cached = JSON.parse(
+            localStorage.getItem(`${SCAN_CACHE_PREFIX}${nextListId}`) ?? 'null',
+          ) as ScanCache | null
+        } catch {
+          cached = null
+        }
       }
       setRows(cached?.watchlistId === nextListId ? cached.results : [])
       setError('')
@@ -72,7 +78,14 @@ export default function SignalScannerDialog({
         throw new Error(typeof result.message === 'string' ? result.message : '扫描失败')
       const updatedAt = new Date().toISOString()
       setRows(result.results)
-      localStorage.setItem(`${SCAN_CACHE_PREFIX}${listId}`, JSON.stringify({ watchlistId: listId, updatedAt, results: result.results } satisfies ScanCache))
+      localStorage.setItem(
+        `${SCAN_CACHE_PREFIX}${listId}`,
+        JSON.stringify({
+          watchlistId: listId,
+          updatedAt,
+          results: result.results,
+        } satisfies ScanCache),
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : '扫描失败')
     } finally {
@@ -82,7 +95,11 @@ export default function SignalScannerDialog({
 
   const visibleRows = rows.filter((row) => {
     if (onlyOpportunities && row.conclusion?.state !== 'POTENTIAL_OPPORTUNITY') return false
-    if (onlyAdxExpansion && !['HIGH_EXPANDING', 'LOW_EXPANDING', 'ULTRA_LOW_DORMANT'].includes(row.adx?.state ?? '')) return false
+    if (
+      onlyAdxExpansion &&
+      !['HIGH_EXPANDING', 'LOW_EXPANDING', 'ULTRA_LOW_DORMANT'].includes(row.adx?.state ?? '')
+    )
+      return false
     return true
   })
 
@@ -118,7 +135,13 @@ export default function SignalScannerDialog({
             onValueChange={(value) => {
               setListId(Number(value))
               let cached: ScanCache | null = null
-              try { cached = JSON.parse(localStorage.getItem(`${SCAN_CACHE_PREFIX}${value}`) ?? 'null') as ScanCache | null } catch { cached = null }
+              try {
+                cached = JSON.parse(
+                  localStorage.getItem(`${SCAN_CACHE_PREFIX}${value}`) ?? 'null',
+                ) as ScanCache | null
+              } catch {
+                cached = null
+              }
               setRows(cached?.watchlistId === Number(value) ? cached.results : [])
             }}
           >
@@ -138,14 +161,37 @@ export default function SignalScannerDialog({
             {busy ? '扫描中…' : '刷新扫描'}
           </Button>
           <label className="flex items-center gap-2 text-sm text-slate-600">
-            <Checkbox checked={onlyOpportunities} onCheckedChange={(checked) => setOnlyOpportunities(checked === true)} />
+            <Checkbox
+              checked={onlyOpportunities}
+              onCheckedChange={(checked) => setOnlyOpportunities(checked === true)}
+            />
             只看潜在机会
           </label>
           <label className="flex items-center gap-2 text-sm text-slate-600">
-            <Checkbox checked={onlyAdxExpansion} onCheckedChange={(checked) => setOnlyAdxExpansion(checked === true)} />
+            <Checkbox
+              checked={onlyAdxExpansion}
+              onCheckedChange={(checked) => setOnlyAdxExpansion(checked === true)}
+            />
             只看 ADX 发散/低位沉寂
           </label>
-          {listId && (() => { try { const cached = JSON.parse(localStorage.getItem(`${SCAN_CACHE_PREFIX}${listId}`) ?? 'null') as ScanCache | null; return cached?.updatedAt ? <span className="ml-auto text-xs text-slate-400">最近更新：{new Date(cached.updatedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}</span> : null } catch { return null } })()}
+          {listId &&
+            (() => {
+              try {
+                const cached = JSON.parse(
+                  localStorage.getItem(`${SCAN_CACHE_PREFIX}${listId}`) ?? 'null',
+                ) as ScanCache | null
+                return cached?.updatedAt ? (
+                  <span className="ml-auto text-xs text-slate-400">
+                    最近更新：
+                    {new Date(cached.updatedAt).toLocaleString('zh-CN', {
+                      timeZone: 'Asia/Shanghai',
+                    })}
+                  </span>
+                ) : null
+              } catch {
+                return null
+              }
+            })()}
         </div>
         {error && (
           <p role="alert" className="mt-4 text-sm text-red-700">
@@ -167,7 +213,10 @@ export default function SignalScannerDialog({
             <Table.Body>
               {visibleRows.map((row) => (
                 <Table.Row key={`${row.exchange}:${row.contract}`}>
-                  <Table.RowHeaderCell>{row.contractName || row.contract}<span className="block text-xs text-slate-400">{row.contract}</span></Table.RowHeaderCell>
+                  <Table.RowHeaderCell>
+                    {row.contractName || row.contract}
+                    <span className="block text-xs text-slate-400">{row.contract}</span>
+                  </Table.RowHeaderCell>
                   <Table.Cell className="text-slate-500">
                     {row.time
                       ? new Date(row.time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
@@ -209,7 +258,16 @@ export default function SignalScannerDialog({
                         )}
                       </Table.Cell>
                       <Table.Cell>{row.macd?.stateLabel ?? row.macd?.state}</Table.Cell>
-                      <Table.Cell><span className="block font-medium">{row.adx?.stateLabel ?? row.adx?.state ?? '-'}</span>{row.adx?.adx !== undefined && row.adx.adx !== null && <span className="mt-1 block text-xs text-slate-500">ADX {Number(row.adx.adx).toFixed(2)}</span>}</Table.Cell>
+                      <Table.Cell>
+                        <span className="block font-medium">
+                          {row.adx?.stateLabel ?? row.adx?.state ?? '-'}
+                        </span>
+                        {row.adx?.adx !== undefined && row.adx.adx !== null && (
+                          <span className="mt-1 block text-xs text-slate-500">
+                            ADX {Number(row.adx.adx).toFixed(2)}
+                          </span>
+                        )}
+                      </Table.Cell>
                       <Table.Cell>
                         <span
                           className={
@@ -236,7 +294,11 @@ export default function SignalScannerDialog({
             </Table.Body>
           </Table.Root>
           {!visibleRows.length && (
-            <p className="p-6 text-center text-sm text-slate-500">{rows.length && (onlyOpportunities || onlyAdxExpansion) ? '当前筛选条件下没有结果' : '选择自选列表后点击刷新扫描'}</p>
+            <p className="p-6 text-center text-sm text-slate-500">
+              {rows.length && (onlyOpportunities || onlyAdxExpansion)
+                ? '当前筛选条件下没有结果'
+                : '选择自选列表后点击刷新扫描'}
+            </p>
           )}
         </div>
       </Dialog.Content>

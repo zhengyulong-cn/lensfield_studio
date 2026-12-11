@@ -4,7 +4,14 @@ import { Button, Checkbox, CheckboxGroup, Switch, TextField } from '@radix-ui/th
 import ConfirmDialog from '../components/ConfirmDialog'
 import { contractKey, contractRef, contractLabel } from '../components/chart-workspace/watchlists'
 
-type Contract = { exchange: string; contract: string; count: number; first: string; last: string; realtime_enabled: boolean | null }
+type Contract = {
+  exchange: string
+  contract: string
+  count: number
+  first: string
+  last: string
+  realtime_enabled: boolean | null
+}
 type Watchlist = { id: number; name: string; contracts: { exchange: string; contract: string }[] }
 type Result = { exchange: string; contract: string; processed?: number; error?: string }
 
@@ -32,7 +39,9 @@ export default function DataManagement() {
       }
       return response.json() as Promise<{ synced: number }>
     },
-    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['futures-contracts'] }) },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['futures-contracts'] })
+    },
   })
   const [exchange, setExchange] = useState('')
   const [contract, setContract] = useState('')
@@ -66,10 +75,13 @@ export default function DataManagement() {
     setSavingRealtime((current) => [...current, key])
     setError('')
     try {
-      await request(`/contracts/${encodeURIComponent(item.exchange)}/${encodeURIComponent(item.contract)}/realtime`, {
-        method: 'PATCH',
-        body: JSON.stringify({ enabled }),
-      })
+      await request(
+        `/contracts/${encodeURIComponent(item.exchange)}/${encodeURIComponent(item.contract)}/realtime`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ enabled }),
+        },
+      )
       await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : '更新实时采集设置失败。')
@@ -79,7 +91,9 @@ export default function DataManagement() {
   }
   const availableSymbols = [
     ...new Set(
-      lists.filter((list) => selectedLists.includes(list.id)).flatMap((list) => list.contracts.map(contractKey)),
+      lists
+        .filter((list) => selectedLists.includes(list.id))
+        .flatMap((list) => list.contracts.map(contractKey)),
     ),
   ].sort()
   const activeSelection = selectedSymbols.filter((value) => availableSymbols.includes(value))
@@ -87,7 +101,9 @@ export default function DataManagement() {
   function toggleList(list: Watchlist, checked: boolean) {
     if (checked) {
       setSelectedLists((current) => (current.includes(list.id) ? current : [...current, list.id]))
-      setSelectedSymbols((current) => [...new Set([...current, ...list.contracts.map(contractKey)])])
+      setSelectedSymbols((current) => [
+        ...new Set([...current, ...list.contracts.map(contractKey)]),
+      ])
     } else {
       const remaining = lists.filter(
         (item) => item.id !== list.id && selectedLists.includes(item.id),
@@ -95,7 +111,10 @@ export default function DataManagement() {
       const retained = new Set(remaining.flatMap((item) => item.contracts.map(contractKey)))
       setSelectedLists((current) => current.filter((id) => id !== list.id))
       setSelectedSymbols((current) =>
-        current.filter((symbol) => !list.contracts.some((x) => contractKey(x) === symbol) || retained.has(symbol)),
+        current.filter(
+          (symbol) =>
+            !list.contracts.some((x) => contractKey(x) === symbol) || retained.has(symbol),
+        ),
       )
     }
   }
@@ -117,7 +136,10 @@ export default function DataManagement() {
       setMessage(
         `${label}完成：${result.processed_contracts.length - failed.length} 个成功${failed.length ? `，${failed.length} 个失败` : ''}。`,
       )
-      if (failed.length) setError(failed.map((item) => `${item.exchange}.${item.contract}: ${item.error}`).join('；'))
+      if (failed.length)
+        setError(
+          failed.map((item) => `${item.exchange}.${item.contract}: ${item.error}`).join('；'),
+        )
       await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : '同步失败。')
@@ -131,9 +153,12 @@ export default function DataManagement() {
     setMessage('')
     try {
       const ref = contractRef(value)
-      const result = await request<{ deleted: number }>(`/contracts/${encodeURIComponent(ref.exchange)}/${encodeURIComponent(ref.contract)}`, {
-        method: 'DELETE',
-      })
+      const result = await request<{ deleted: number }>(
+        `/contracts/${encodeURIComponent(ref.exchange)}/${encodeURIComponent(ref.contract)}`,
+        {
+          method: 'DELETE',
+        },
+      )
       setMessage(`${ref.contract} 已删除 ${result.deleted} 根 K 线。`)
       await refresh()
     } catch (err) {
@@ -162,7 +187,10 @@ export default function DataManagement() {
   }
   async function syncSingle(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    await syncSymbols([contractKey({ exchange: exchange.trim(), contract: contract.trim() })], '单合约同步')
+    await syncSymbols(
+      [contractKey({ exchange: exchange.trim(), contract: contract.trim() })],
+      '单合约同步',
+    )
   }
 
   return (
@@ -174,11 +202,27 @@ export default function DataManagement() {
       </p>
       <section className="mt-8 rounded-xl border border-slate-200 p-6">
         <h2 className="text-lg font-semibold">合约列表同步</h2>
-        <p className="mt-2 text-sm text-slate-500">从天勤更新未到期的期货合约及名称，供搜索和自选列表使用。</p>
+        <p className="mt-2 text-sm text-slate-500">
+          从天勤更新未到期的期货合约及名称，供搜索和自选列表使用。
+        </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button type="button" disabled={instrumentSync.isPending} onClick={() => instrumentSync.mutate()}>{instrumentSync.isPending ? '同步中…' : '同步合约列表'}</Button>
-          {instrumentSync.isSuccess && <span role="status" className="text-sm text-teal-700">已同步 {instrumentSync.data.synced} 个合约</span>}
-          {instrumentSync.isError && <span role="alert" className="text-sm text-red-700">{instrumentSync.error.message}</span>}
+          <Button
+            type="button"
+            disabled={instrumentSync.isPending}
+            onClick={() => instrumentSync.mutate()}
+          >
+            {instrumentSync.isPending ? '同步中…' : '同步合约列表'}
+          </Button>
+          {instrumentSync.isSuccess && (
+            <span role="status" className="text-sm text-teal-700">
+              已同步 {instrumentSync.data.synced} 个合约
+            </span>
+          )}
+          {instrumentSync.isError && (
+            <span role="alert" className="text-sm text-red-700">
+              {instrumentSync.error.message}
+            </span>
+          )}
         </div>
       </section>
       <section className="mt-8 rounded-xl border border-slate-200 p-6">
@@ -265,7 +309,16 @@ export default function DataManagement() {
             className="mt-2"
           />
         </label>
-        <label className="text-sm font-medium">合约代码<TextField.Root required value={contract} onChange={(event) => setContract(event.target.value)} placeholder="例如 jm2701" className="mt-2" /></label>
+        <label className="text-sm font-medium">
+          合约代码
+          <TextField.Root
+            required
+            value={contract}
+            onChange={(event) => setContract(event.target.value)}
+            placeholder="例如 jm2701"
+            className="mt-2"
+          />
+        </label>
         <label className="text-sm font-medium">
           获取最近条数（单个及批量）
           <TextField.Root
@@ -300,7 +353,10 @@ export default function DataManagement() {
         <p className="mt-1 text-sm text-slate-500">
           更新会获取该合约可用的最新 K 线；删除会移除该合约的 5 分钟数据。
         </p>
-        <p className="mt-1 text-sm text-slate-500">只有开启实时采集且已有 5 分钟 K 线的合约会进入后台行情采集。合约信息缺失时请先同步合约列表。</p>
+        <p className="mt-1 text-sm text-slate-500">
+          只有开启实时采集且已有 5 分钟 K
+          线的合约会进入后台行情采集。合约信息缺失时请先同步合约列表。
+        </p>
         <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-500">
@@ -316,7 +372,9 @@ export default function DataManagement() {
             <tbody>
               {contracts.map((item) => (
                 <tr key={contractKey(item)} className="border-t border-slate-100">
-                  <td className="p-4 font-medium">{item.exchange}.{item.contract}</td>
+                  <td className="p-4 font-medium">
+                    {item.exchange}.{item.contract}
+                  </td>
                   <td className="p-4">{item.count}</td>
                   <td className="p-4">
                     {new Date(item.first).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}

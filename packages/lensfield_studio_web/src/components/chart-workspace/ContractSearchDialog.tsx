@@ -11,7 +11,17 @@ async function fetchContracts({ signal }: { signal: AbortSignal }): Promise<Acti
   const response = await fetch('/api/v1/futures/contracts', { signal })
   if (!response.ok) throw new Error('获取合约列表失败')
   const data: unknown = await response.json()
-  if (!Array.isArray(data) || !data.every((item) => item && typeof item === 'object' && typeof item.exchange === 'string' && typeof item.contract === 'string' && typeof item.contractName === 'string'))
+  if (
+    !Array.isArray(data) ||
+    !data.every(
+      (item) =>
+        item &&
+        typeof item === 'object' &&
+        typeof item.exchange === 'string' &&
+        typeof item.contract === 'string' &&
+        typeof item.contractName === 'string',
+    )
+  )
     throw new Error('合约列表格式不正确')
   return data
 }
@@ -39,7 +49,11 @@ export default function ContractSearchDialog({
     enabled: open,
     staleTime: 5 * 60 * 1000,
   })
-  const results = term ? (query.data ?? []).filter((item) => `${item.exchange} ${item.contract} ${item.contractName}`.toLowerCase().includes(term)) : []
+  const results = term
+    ? (query.data ?? []).filter((item) =>
+        `${item.exchange} ${item.contract} ${item.contractName}`.toLowerCase().includes(term),
+      )
+    : []
 
   function close() {
     setSearch('')
@@ -106,7 +120,13 @@ export default function ContractSearchDialog({
             </div>
           )}
           {query.data && query.data.length === 0 && (
-            <p className="px-5 py-5 text-sm text-slate-500">暂无合约数据，请前往 <Link to="/data" onClick={close} className="text-indigo-700 underline">数据管理</Link> 同步合约列表。</p>
+            <p className="px-5 py-5 text-sm text-slate-500">
+              暂无合约数据，请前往{' '}
+              <Link to="/data" onClick={close} className="text-indigo-700 underline">
+                数据管理
+              </Link>{' '}
+              同步合约列表。
+            </p>
           )}
           {query.data && query.data.length > 0 && !term && (
             <p className="px-5 py-5 text-sm text-slate-500">输入合约代码，查找并切换图表。</p>
@@ -117,7 +137,8 @@ export default function ContractSearchDialog({
           {results.map((contract) => {
             const key = contractKey(contract)
             const code = contract.contract
-            const name = contract.contractName || contracts.find((item) => item.symbol === key)?.name
+            const name =
+              contract.contractName || contracts.find((item) => item.symbol === key)?.name
             return (
               <button
                 key={key}

@@ -16,10 +16,27 @@ export type Indicator = {
   description: string
   placement: 'overlay' | 'pane'
   lines: IndicatorLine[]
+  kind?: 'segment' | 'signals'
 }
 
 /** Add new indicator definitions here to make them available in the toolbar. */
 export const indicators: Indicator[] = [
+  {
+    id: 'segment',
+    label: '线段',
+    description: '局部高低点 · 拐点区域',
+    placement: 'overlay',
+    kind: 'segment',
+    lines: [],
+  },
+  {
+    id: 'candle-signals',
+    label: '反包与长影线',
+    description: 'K 线形态标记',
+    placement: 'overlay',
+    kind: 'signals',
+    lines: [],
+  },
   {
     id: 'ema',
     label: 'EMA',

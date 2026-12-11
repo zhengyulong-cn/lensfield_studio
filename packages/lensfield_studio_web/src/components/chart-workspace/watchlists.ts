@@ -7,7 +7,9 @@ export function contractRef(key: string): ContractRef {
   return { exchange, contract }
 }
 export const contractLabel = (key: string) => contractRef(key).contract
-export function decodeWatchlists(rows: { id: number; name: string; contracts: ContractRef[] }[]): Watchlist[] {
+export function decodeWatchlists(
+  rows: { id: number; name: string; contracts: ContractRef[] }[],
+): Watchlist[] {
   return rows.map(({ contracts, ...row }) => ({ ...row, symbols: contracts.map(contractKey) }))
 }
 

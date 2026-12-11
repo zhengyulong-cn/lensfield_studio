@@ -1,0 +1,122 @@
+import type { CandlestickData, Time } from 'lightweight-charts'
+import { calculateEma } from './ema'
+
+type Candle = CandlestickData<Time>
+
+export type SegmentPivot = {
+  kind: 1 | -1
+  index: number
+  price: number
+  upper: number | null
+  lower: number | null
+}
+export type ConfirmedPoint = { kind: 1 | -1; index: number; price: number }
+
+const LEFT_BARS = 4
+const RIGHT_BARS = 3
+
+/** Confirm the bar three bars ago: left ties are allowed; right ties are not. */
+export function isConfirmedHigh(bars: Candle[], currentIndex: number, ema: number): boolean {
+  if (currentIndex < LEFT_BARS + RIGHT_BARS || currentIndex >= bars.length) return false
+  const candidateIndex = currentIndex - RIGHT_BARS
+  const high = bars[candidateIndex].high
+  if (high <= ema) return false
+  for (let i = candidateIndex - LEFT_BARS; i < candidateIndex; i++)
+    if (bars[i].high > high) return false
+  for (let i = candidateIndex + 1; i <= currentIndex; i++) if (bars[i].high >= high) return false
+  return true
+}
+
+export function isConfirmedLow(bars: Candle[], currentIndex: number, ema: number): boolean {
+  if (currentIndex < LEFT_BARS + RIGHT_BARS || currentIndex >= bars.length) return false
+  const candidateIndex = currentIndex - RIGHT_BARS
+  const low = bars[candidateIndex].low
+  if (low >= ema) return false
+  for (let i = candidateIndex - LEFT_BARS; i < candidateIndex; i++)
+    if (bars[i].low < low) return false
+  for (let i = candidateIndex + 1; i <= currentIndex; i++) if (bars[i].low <= low) return false
+  return true
+}
+
+/** Sample standard deviation of the most recent 500 candle body sizes. */
+export function calculatePivotTolerance(bodies: number[], currentIndex: number): number | null {
+  if (currentIndex < 499) return null
+  const sample = bodies.slice(currentIndex - 499, currentIndex + 1)
+  const mean = sample.reduce((sum, value) => sum + value, 0) / 500
+  return Math.sqrt(sample.reduce((sum, value) => sum + (value - mean) ** 2, 0) / 499)
+}
+
+function createPivot(
+  bars: Candle[],
+  kind: 1 | -1,
+  index: number,
+  price: number,
+  tolerance: number | null,
+): SegmentPivot {
+  const bar = bars[index]
+  const center = kind === 1 ? Math.max(bar.open, bar.close) : Math.min(bar.open, bar.close)
+  return {
+    kind,
+    index,
+    price,
+    upper: kind === 1 ? bar.high : tolerance === null ? null : center + tolerance,
+    lower: kind === 1 ? (tolerance === null ? null : center - tolerance) : bar.low,
+  }
+}
+
+/** Replace a same-direction extreme, or add an opposite pivot if distance and swing allow it. */
+export function processPivot(
+  pivots: SegmentPivot[],
+  candidate: SegmentPivot,
+  tolerance: number | null,
+): void {
+  const last = pivots.at(-1)
+  if (!last) {
+    pivots.push(candidate)
+    return
+  }
+  if (last.kind === candidate.kind) {
+    if (candidate.kind === 1 ? candidate.price > last.price : candidate.price < last.price)
+      pivots[pivots.length - 1] = candidate
+    return
+  }
+  const distance = candidate.index - last.index
+  const swing = Math.abs(candidate.price - last.price)
+  const multiplier = distance <= 2 ? 7 : distance === 3 ? 5 : 1
+  if (
+    distance > 3 ? swing >= (tolerance ?? 0) : tolerance !== null && swing >= tolerance * multiplier
+  )
+    pivots.push(candidate)
+}
+
+/** Find all K-line high/low candidates before segment filtering. */
+export function calculateConfirmedPoints(bars: Candle[]): ConfirmedPoint[] {
+  const points: ConfirmedPoint[] = []
+  const ema = calculateEma(bars, 20)
+  for (let i = LEFT_BARS + RIGHT_BARS; i < bars.length; i++) {
+    const pivotIndex = i - RIGHT_BARS
+    const candidate = bars[pivotIndex]
+    if (isConfirmedHigh(bars, i, ema[pivotIndex].value))
+      points.push({ kind: 1, index: pivotIndex, price: candidate.high })
+    if (isConfirmedLow(bars, i, ema[pivotIndex].value))
+      points.push({ kind: -1, index: pivotIndex, price: candidate.low })
+  }
+  return points
+}
+
+export function calculateSegments(
+  bars: Candle[],
+  points = calculateConfirmedPoints(bars),
+): SegmentPivot[] {
+  const pivots: SegmentPivot[] = []
+  const bodies = bars.map((bar) => Math.abs(bar.close - bar.open))
+  for (const point of points) {
+    const tolerance = calculatePivotTolerance(bodies, point.index + RIGHT_BARS)
+    processPivot(
+      pivots,
+      createPivot(bars, point.kind, point.index, point.price, tolerance),
+      tolerance,
+    )
+  }
+  return pivots
+}

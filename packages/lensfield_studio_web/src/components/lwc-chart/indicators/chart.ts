@@ -2,6 +2,7 @@ import { HistogramSeries, LineSeries } from 'lightweight-charts'
 import type { IChartApi, ISeriesApi } from 'lightweight-charts'
 import { indicators } from './index'
 import type { IndicatorLine } from './index'
+import { applySegmentIndicator } from './segment-chart'
 
 export type IndicatorHandle = {
   dispose: () => void
@@ -67,6 +68,10 @@ export function updateIndicators(
   }
   for (const indicator of indicators) {
     if (!active.has(indicator.id) || handles.has(indicator.id)) continue
+    if (indicator.kind === 'segment' || indicator.kind === 'signals') {
+      handles.set(indicator.id, applySegmentIndicator(chart, source, indicator.kind))
+      continue
+    }
     const paneIndex = indicator.placement === 'pane' ? chart.panes().length : 0
     const lines = indicator.lines.map((line) => applyIndicatorLine(chart, source, line, paneIndex))
     if (indicator.placement === 'pane') {
