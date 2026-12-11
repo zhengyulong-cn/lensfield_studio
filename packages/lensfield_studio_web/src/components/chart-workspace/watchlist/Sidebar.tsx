@@ -1,7 +1,7 @@
 import WatchlistPanel from './WatchlistPanel'
 import type { WatchlistPanelProps } from './WatchlistPanel'
 
-export type { Contract } from './WatchlistPanel'
+export type { Contract } from '../types'
 
 type Props = Omit<WatchlistPanelProps, 'onClose'> & {
   open: boolean

@@ -1,36 +1,15 @@
 import { Dialog, TextField } from '@radix-ui/themes'
-import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router'
 import { useState } from 'react'
-import type { Contract } from './Sidebar'
-import { contractKey } from './watchlists'
-
-type ActiveContract = { exchange: string; contract: string; contractName: string }
-
-async function fetchContracts({ signal }: { signal: AbortSignal }): Promise<ActiveContract[]> {
-  const response = await fetch('/api/v1/futures/contracts', { signal })
-  if (!response.ok) throw new Error('获取合约列表失败')
-  const data: unknown = await response.json()
-  if (
-    !Array.isArray(data) ||
-    !data.every(
-      (item) =>
-        item &&
-        typeof item === 'object' &&
-        typeof item.exchange === 'string' &&
-        typeof item.contract === 'string' &&
-        typeof item.contractName === 'string',
-    )
-  )
-    throw new Error('合约列表格式不正确')
-  return data
-}
+import type { Contract } from '../watchlist/Sidebar'
+import { contractLabel } from '../watchlists'
+import type { ContractData } from '../types'
 
 type Props = {
   open: boolean
   onClose: () => void
   onSelect: (symbol: string) => void
   contracts: Contract[]
+  contractData: ContractData
   symbol: string
 }
 
@@ -39,20 +18,17 @@ export default function ContractSearchDialog({
   onClose,
   onSelect,
   contracts,
+  contractData,
   symbol,
 }: Props) {
   const [search, setSearch] = useState('')
   const term = search.trim().toLowerCase()
-  const query = useQuery({
-    queryKey: ['futures-contracts', 'search'],
-    queryFn: fetchContracts,
-    enabled: open,
-    staleTime: 5 * 60 * 1000,
-  })
   const results = term
-    ? (query.data ?? []).filter((item) =>
-        `${item.exchange} ${item.contract} ${item.contractName}`.toLowerCase().includes(term),
-      )
+    ? contracts.filter((item) => {
+        return `${item.symbol} ${contractLabel(item.symbol)} ${item.name}`
+          .toLowerCase()
+          .includes(term)
+      })
     : []
 
   function close() {
@@ -102,43 +78,36 @@ export default function ContractSearchDialog({
           className="min-h-40 min-w-0 flex-1 overflow-y-auto border-t border-slate-100 py-2"
           aria-live="polite"
         >
-          {query.isPending && (
+          {contractData.pending && (
             <p role="status" className="px-5 py-5 text-sm text-slate-500">
               正在加载合约…
             </p>
           )}
-          {query.isError && !query.data && (
+          {contractData.error && !contracts.length && (
             <div role="alert" className="px-5 py-5 text-sm text-slate-500">
               合约加载失败。{' '}
               <button
                 type="button"
-                onClick={() => query.refetch()}
+                onClick={() => contractData.retry()}
                 className="text-indigo-700 underline underline-offset-2"
               >
                 重试
               </button>
             </div>
           )}
-          {query.data && query.data.length === 0 && (
-            <p className="px-5 py-5 text-sm text-slate-500">
-              暂无合约数据，请前往{' '}
-              <Link to="/data" onClick={close} className="text-indigo-700 underline">
-                数据管理
-              </Link>{' '}
-              同步合约列表。
-            </p>
+          {!contractData.pending && !contractData.error && contracts.length === 0 && (
+            <p className="px-5 py-5 text-sm text-slate-500">暂无合约数据，请先同步合约列表。</p>
           )}
-          {query.data && query.data.length > 0 && !term && (
+          {contracts.length > 0 && !term && (
             <p className="px-5 py-5 text-sm text-slate-500">输入合约代码，查找并切换图表。</p>
           )}
-          {query.data && term && results.length === 0 && (
+          {contracts.length > 0 && term && results.length === 0 && (
             <p className="px-5 py-5 text-sm text-slate-500">没有找到匹配的合约</p>
           )}
           {results.map((contract) => {
-            const key = contractKey(contract)
-            const code = contract.contract
-            const name =
-              contract.contractName || contracts.find((item) => item.symbol === key)?.name
+            const key = contract.symbol
+            const code = contractLabel(key)
+            const name = contract.name
             return (
               <button
                 key={key}
@@ -163,7 +132,7 @@ export default function ContractSearchDialog({
               </button>
             )
           })}
-          {query.isError && query.data && (
+          {contractData.error && contracts.length > 0 && (
             <p role="status" className="px-5 py-2 text-xs text-amber-700">
               更新失败，当前显示缓存结果。
             </p>

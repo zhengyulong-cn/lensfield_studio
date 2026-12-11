@@ -2,11 +2,11 @@ import { DragDropProvider } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
 import { Select } from '@radix-ui/themes'
 import { useEffect, useRef, useState } from 'react'
-import type { Watchlist } from './watchlists'
-import { contractRef, contractLabel } from './watchlists'
+import type { Watchlist } from '../watchlists'
+import { contractLabel } from '../watchlists'
+import type { Contract, Quote, WatchlistData } from '../types'
 import WatchlistContextMenu from './WatchlistContextMenu'
 
-export type Contract = { symbol: string; name: string }
 export type WatchlistPanelProps = {
   contracts: Contract[]
   symbol: string
@@ -22,8 +22,8 @@ export type WatchlistPanelProps = {
   onRemove: (id: number, symbol: string) => void
   onReorder: (id: number, symbol: string, targetIndex: number) => void
   ordering: boolean
+  subscribeQuotes: WatchlistData['subscribeQuotes']
 }
-type Quote = { price: number; preClose: number | null; time?: string }
 
 export default function WatchlistPanel({
   contracts,
@@ -40,72 +40,27 @@ export default function WatchlistPanel({
   onRemove,
   onReorder,
   ordering,
+  subscribeQuotes,
 }: WatchlistPanelProps) {
-  const [quotes, setQuotes] = useState<Record<string, Quote>>({})
+  const [quoteState, setQuoteState] = useState<{ key: string; quotes: Record<string, Quote> }>({
+    key: '',
+    quotes: {},
+  })
   const lastDropTarget = useRef<string | null>(null)
   const activeList = lists.find((list) => list.id === activeListId)
   const symbols = activeList?.symbols ?? []
   const symbolsKey = JSON.stringify(symbols)
 
+  const quotes = quoteState.key === symbolsKey ? quoteState.quotes : {}
   useEffect(() => {
     const codes: string[] = JSON.parse(symbolsKey)
-    const sockets = new Map<string, WebSocket>()
-    const timers = new Map<string, ReturnType<typeof setTimeout>>()
-    let stopped = false
-    setQuotes({})
-    function connect(code: string) {
-      if (stopped) return
-      const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:'
-      const socket = new WebSocket(
-        `${scheme}//${location.host}/api/v1/futures/stream?${new URLSearchParams({ ...contractRef(code), interval_seconds: '300' })}`,
-      )
-      sockets.set(code, socket)
-      socket.onopen = () => {
-        if (stopped) socket.close()
-      }
-      socket.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data)
-          if (
-            (data.type !== 'tick' && data.type !== 'quote') ||
-            typeof data.last_price !== 'number' ||
-            !Number.isFinite(data.last_price)
-          )
-            return
-          const preClose =
-            typeof data.pre_close === 'number' &&
-            Number.isFinite(data.pre_close) &&
-            data.pre_close > 0
-              ? data.pre_close
-              : null
-          setQuotes((current) => ({
-            ...current,
-            [code]: { price: data.last_price, preClose, time: data.time },
-          }))
-        } catch {
-          return
-        }
-      }
-      socket.onclose = () => {
-        if (!stopped)
-          timers.set(
-            code,
-            setTimeout(() => {
-              timers.delete(code)
-              connect(code)
-            }, 3000),
-          )
-      }
-    }
-    codes.forEach(connect)
-    return () => {
-      stopped = true
-      timers.forEach(clearTimeout)
-      sockets.forEach((socket) => {
-        if (socket.readyState === WebSocket.OPEN) socket.close()
-      })
-    }
-  }, [symbolsKey])
+    return subscribeQuotes(codes, (code, quote) => {
+      setQuoteState((current) => ({
+        key: symbolsKey,
+        quotes: { ...(current.key === symbolsKey ? current.quotes : {}), [code]: quote },
+      }))
+    })
+  }, [symbolsKey, subscribeQuotes])
 
   function reorder(source: string, target: string) {
     if (!activeList || ordering || source === target) return

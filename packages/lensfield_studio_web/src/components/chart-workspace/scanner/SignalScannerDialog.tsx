@@ -1,89 +1,59 @@
 import { Button, Checkbox, Dialog, IconButton, Select, Table } from '@radix-ui/themes'
-import { useEffect, useState } from 'react'
-import type { Watchlist } from './watchlists'
+import { useState } from 'react'
+import type { Watchlist } from '../watchlists'
+import type { ScanResult, ScanSignals } from '../types'
 
-type Signal = { marker: string; markerLabel?: string; time: string; distance: number }
-type ScanResult = {
-  exchange: string
-  contract: string
-  contractName: string
-  time?: string
-  error?: string
-  engulfing?: { signals: Signal[]; shadow_ready: boolean }
-  macd?: { state: string; stateLabel?: string }
-  adx?: { state: string; stateLabel?: string; adx?: number | string; mode?: string }
-  conclusion?: {
-    state: string
-    stateLabel?: string
-    marker?: string
-    markerLabel?: string
-    distance?: number
-    time?: string
-  }
-}
 type ScanCache = { watchlistId: number; updatedAt: string; results: ScanResult[] }
 const SCAN_CACHE_PREFIX = 'lensfield:signal-scan:v3:'
+
+function readCache(id: number | undefined): ScanCache | null {
+  if (id === undefined) return null
+  try {
+    const cached = JSON.parse(
+      localStorage.getItem(`${SCAN_CACHE_PREFIX}${id}`) ?? 'null',
+    ) as ScanCache | null
+    return cached?.watchlistId === id ? cached : null
+  } catch {
+    return null
+  }
+}
 
 export default function SignalScannerDialog({
   open,
   onClose,
   lists,
   initialListId,
+  scanSignals,
 }: {
   open: boolean
   onClose: () => void
   lists: Watchlist[]
   initialListId?: number
+  scanSignals: ScanSignals
 }) {
-  const [listId, setListId] = useState<number | undefined>(initialListId)
-  const [rows, setRows] = useState<ScanResult[]>([])
+  const [listId, setListId] = useState<number | undefined>(() => initialListId ?? lists[0]?.id)
+  const [rows, setRows] = useState<ScanResult[]>(
+    () => readCache(initialListId ?? lists[0]?.id)?.results ?? [],
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [onlyOpportunities, setOnlyOpportunities] = useState(false)
   const [onlyAdxExpansion, setOnlyAdxExpansion] = useState(false)
-
-  useEffect(() => {
-    if (open) {
-      setListId(initialListId ?? lists[0]?.id)
-      const nextListId = initialListId ?? lists[0]?.id
-      let cached: ScanCache | null = null
-      if (nextListId) {
-        try {
-          cached = JSON.parse(
-            localStorage.getItem(`${SCAN_CACHE_PREFIX}${nextListId}`) ?? 'null',
-          ) as ScanCache | null
-        } catch {
-          cached = null
-        }
-      }
-      setRows(cached?.watchlistId === nextListId ? cached.results : [])
-      setError('')
-      setOnlyOpportunities(false)
-      setOnlyAdxExpansion(false)
-    }
-  }, [open, initialListId])
 
   async function scan() {
     if (!listId) return
     setBusy(true)
     setError('')
     try {
-      const response = await fetch('/api/v1/signals/scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ watchlist_id: listId }),
-      })
-      const result = await response.json()
-      if (!response.ok)
-        throw new Error(typeof result.message === 'string' ? result.message : '扫描失败')
+      const results = await scanSignals(listId)
       const updatedAt = new Date().toISOString()
-      setRows(result.results)
+      setRows(results)
       localStorage.setItem(
         `${SCAN_CACHE_PREFIX}${listId}`,
         JSON.stringify({
           watchlistId: listId,
           updatedAt,
-          results: result.results,
+          results,
         } satisfies ScanCache),
       )
     } catch (err) {
@@ -134,15 +104,7 @@ export default function SignalScannerDialog({
             value={listId ? String(listId) : undefined}
             onValueChange={(value) => {
               setListId(Number(value))
-              let cached: ScanCache | null = null
-              try {
-                cached = JSON.parse(
-                  localStorage.getItem(`${SCAN_CACHE_PREFIX}${value}`) ?? 'null',
-                ) as ScanCache | null
-              } catch {
-                cached = null
-              }
-              setRows(cached?.watchlistId === Number(value) ? cached.results : [])
+              setRows(readCache(Number(value))?.results ?? [])
             }}
           >
             <Select.Trigger

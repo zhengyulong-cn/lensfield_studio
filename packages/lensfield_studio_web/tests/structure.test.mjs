@@ -5,7 +5,7 @@ import {
   compareZones,
   formatStructureLabel,
   matchStructure,
-} from '../src/components/lwc-chart/indicators/structure.ts'
+} from '../src/components/chart-workspace/chart/indicators/structure.ts'
 
 const ranges = [
   [
@@ -134,10 +134,7 @@ test('three adjacent overlaps identify a triple rejection without requiring firs
     const result = matchStructure(pivots)
     assert.equal(compareZones(pivots[0], pivots[2]), 'less')
     assert.equal(result.pattern, 7)
-    assert.equal(
-      formatStructureLabel(result),
-      kind === 1 ? 'H1=H2 & H2=H3 · 多头三次受阻' : 'L1=L2 & L2=L3 · 空头三次受阻',
-    )
+    assert.equal(formatStructureLabel(result), kind === 1 ? 'H1=H2 & H2=H3' : 'L1=L2 & L2=L3')
     assert.equal(calculateStructures(pivots).length, 1)
     assert.equal(matchStructure(pivots.map((p, i) => (i === 1 ? { ...p, upper: null } : p))), null)
   }

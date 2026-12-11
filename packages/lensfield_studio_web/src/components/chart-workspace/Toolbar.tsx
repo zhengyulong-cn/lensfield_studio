@@ -1,5 +1,5 @@
 import { Button, Checkbox, Popover } from '@radix-ui/themes'
-import { indicators } from '../lwc-chart/indicators'
+import { indicators } from './chart/indicators'
 import { intervals } from './config'
 
 type Props = {

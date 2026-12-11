@@ -1,7 +1,7 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import type { ReactNode } from 'react'
-import type { Watchlist } from './watchlists'
-import { contractLabel } from './watchlists'
+import type { Watchlist } from '../watchlists'
+import { contractLabel } from '../watchlists'
 
 type Props = {
   children: ReactNode

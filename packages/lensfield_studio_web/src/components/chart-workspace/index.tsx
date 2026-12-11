@@ -1,64 +1,70 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
 import ConfirmDialog from '../ConfirmDialog'
 import ChartPane from './ChartPane'
-import ContractSearchDialog from './ContractSearchDialog'
-import Sidebar from './Sidebar'
-import type { Contract } from './Sidebar'
+import ContractSearchDialog from './contracts/ContractSearchDialog'
+import Sidebar from './watchlist/Sidebar'
 import Toolbar from './Toolbar'
-import WatchlistContextMenu from './WatchlistContextMenu'
-import WatchlistNameDialog from './WatchlistNameDialog'
-import SignalScannerDialog from './SignalScannerDialog'
-import { watchlistRequest, contractKey, contractRef, decodeWatchlists } from './watchlists'
+import WatchlistContextMenu from './watchlist/WatchlistContextMenu'
+import WatchlistNameDialog from './watchlist/WatchlistNameDialog'
+import SignalScannerDialog from './scanner/SignalScannerDialog'
+import type { ChartMarketData, ContractData, ScanSignals, WatchlistData } from './types'
+export type {
+  ChartMarketData,
+  Contract,
+  ContractData,
+  KlineChartData,
+  LiveCandle,
+  Quote,
+  ScanResult,
+  ScanSignals,
+  Watchlist,
+  WatchlistCommand,
+  WatchlistData,
+} from './types'
 
-export default function ChartWorkspace() {
-  const [symbol, setSymbol] = useState(contractKey({ exchange: 'DCE', contract: 'jm2701' }))
-  const contractsQuery = useQuery({
-    queryKey: ['futures-contracts', 'workspace'],
-    queryFn: async ({ signal }): Promise<Contract[]> => {
-      const response = await fetch('/api/v1/futures/contracts', { signal })
-      if (!response.ok) throw new Error('获取合约列表失败')
-      const rows = (await response.json()) as {
-        exchange: string
-        contract: string
-        contractName: string
-      }[]
-      return rows.map((row) => ({ symbol: contractKey(row), name: row.contractName }))
-    },
-    staleTime: 5 * 60 * 1000,
-  })
-  const contracts = contractsQuery.data ?? []
-  const [period, setPeriod] = useState(300)
-  const [replayMode, setReplayMode] = useState<'off' | 'selecting' | 'active'>('off')
+export type ChartWorkspaceProps = {
+  symbol: string
+  period: number
+  onSymbolChange: (symbol: string) => void
+  onPeriodChange: (period: number) => void
+  contracts: ContractData
+  market: ChartMarketData
+  watchlists: WatchlistData
+  scanSignals: ScanSignals
+}
+
+export default function ChartWorkspace({
+  symbol,
+  period,
+  onSymbolChange,
+  onPeriodChange,
+  contracts: contractData,
+  market,
+  watchlists,
+  scanSignals,
+}: ChartWorkspaceProps) {
+  const contracts = contractData.items
+  const replayKey = JSON.stringify([symbol, period])
+  const [replayState, setReplayState] = useState<{
+    key: string
+    mode: 'off' | 'selecting' | 'active'
+  }>({ key: replayKey, mode: 'off' })
+  if (replayState.key !== replayKey) setReplayState({ key: replayKey, mode: 'off' })
+  const replayMode = replayState.key === replayKey ? replayState.mode : 'off'
+  const setReplayMode = (mode: 'off' | 'selecting' | 'active') =>
+    setReplayState({ key: replayKey, mode })
   const [enabledIndicators, setEnabledIndicators] = useState<string[]>([])
   const [watchlistOpen, setWatchlistOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
   const [scanOpen, setScanOpen] = useState(false)
   const [activeListId, setActiveListId] = useState<number>()
-  const [error, setError] = useState('')
   const [ordering, setOrdering] = useState(false)
   const [nameDialog, setNameDialog] = useState<{ id?: number; name: string } | null>(null)
   const [deleteList, setDeleteList] = useState<number | null>(null)
-  const queryClient = useQueryClient()
-  const listQuery = useQuery({
-    queryKey: ['watchlists'],
-    queryFn: async () => decodeWatchlists(await watchlistRequest()),
-  })
-  const lists = listQuery.data ?? []
+  const lists = watchlists.lists
   const selectedListId = lists.some((list) => list.id === activeListId)
     ? activeListId
     : lists[0]?.id
-
-  async function change(path: string, method: string, body?: object) {
-    setError('')
-    try {
-      await watchlistRequest(path, { method, body: body ? JSON.stringify(body) : undefined })
-      await queryClient.invalidateQueries({ queryKey: ['watchlists'] })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '操作失败')
-      await queryClient.invalidateQueries({ queryKey: ['watchlists'] })
-    }
-  }
 
   function createList() {
     setNameDialog({ name: '' })
@@ -66,7 +72,7 @@ export default function ChartWorkspace() {
 
   function addSymbol(value: string) {
     if (value !== symbol) setReplayMode('off')
-    setSymbol(value)
+    onSymbolChange(value)
   }
 
   function toggleWatchlist() {
@@ -79,7 +85,7 @@ export default function ChartWorkspace() {
         period={period}
         onPeriodChange={(value) => {
           if (value !== period) setReplayMode('off')
-          setPeriod(value)
+          onPeriodChange(value)
         }}
         onSearch={() => setSearchOpen(true)}
         onScan={() => setScanOpen(true)}
@@ -96,7 +102,7 @@ export default function ChartWorkspace() {
         <WatchlistContextMenu
           lists={lists}
           symbol={symbol}
-          onAdd={(id, value) => void change(`/${id}/items`, 'POST', contractRef(value))}
+          onAdd={(id, value) => void watchlists.change({ type: 'add', id, symbol: value })}
           onMove={() => {}}
           onRemove={() => {}}
         >
@@ -107,6 +113,7 @@ export default function ChartWorkspace() {
               enabledIndicators={enabledIndicators}
               replayMode={replayMode}
               onReplayModeChange={setReplayMode}
+              market={market}
             />
           </div>
         </WatchlistContextMenu>
@@ -123,31 +130,24 @@ export default function ChartWorkspace() {
           onRenameList={(id, name) => setNameDialog({ id, name })}
           onDeleteList={setDeleteList}
           onMove={(from, to, value) =>
-            void change(`/${from}/move`, 'POST', { ...contractRef(value), target_list_id: to })
+            void watchlists.change({ type: 'move', id: from, symbol: value, targetListId: to })
           }
-          onRemove={(id, value) =>
-            void change(
-              `/${id}/items/${encodeURIComponent(contractRef(value).exchange)}/${encodeURIComponent(contractRef(value).contract)}`,
-              'DELETE',
-            )
-          }
+          onRemove={(id, value) => void watchlists.change({ type: 'remove', id, symbol: value })}
+          subscribeQuotes={watchlists.subscribeQuotes}
           ordering={ordering}
           onReorder={async (id, movedSymbol, targetIndex) => {
             setOrdering(true)
             try {
-              await change(`/${id}/move`, 'POST', {
-                ...contractRef(movedSymbol),
-                target_index: targetIndex,
-              })
+              await watchlists.change({ type: 'reorder', id, symbol: movedSymbol, targetIndex })
             } finally {
               setOrdering(false)
             }
           }}
         />
       </div>
-      {(error || listQuery.isError) && (
+      {watchlists.error && (
         <p role="alert" className="bg-red-50 px-4 py-2 text-sm text-red-700">
-          {error || '自选列表加载失败，请检查后端连接。'}
+          {watchlists.error}
         </p>
       )}
       <ContractSearchDialog
@@ -155,24 +155,28 @@ export default function ChartWorkspace() {
         onClose={() => setSearchOpen(false)}
         onSelect={addSymbol}
         contracts={contracts}
+        contractData={contractData}
         symbol={symbol}
       />
-      <SignalScannerDialog
-        open={scanOpen}
-        onClose={() => setScanOpen(false)}
-        lists={lists}
-        initialListId={selectedListId}
-      />
+      {scanOpen && (
+        <SignalScannerDialog
+          open
+          onClose={() => setScanOpen(false)}
+          lists={lists}
+          initialListId={selectedListId}
+          scanSignals={scanSignals}
+        />
+      )}
       {nameDialog && (
         <WatchlistNameDialog
           initialName={nameDialog.name}
           editing={nameDialog.id !== undefined}
           onClose={() => setNameDialog(null)}
           onSave={(name) => {
-            void change(
-              nameDialog.id === undefined ? '' : `/${nameDialog.id}`,
-              nameDialog.id === undefined ? 'POST' : 'PATCH',
-              { name },
+            void watchlists.change(
+              nameDialog.id === undefined
+                ? { type: 'create', name }
+                : { type: 'rename', id: nameDialog.id, name },
             )
             setNameDialog(null)
           }}
@@ -184,7 +188,7 @@ export default function ChartWorkspace() {
         description="确定删除这个自选列表及其中的合约吗？"
         onClose={() => setDeleteList(null)}
         onConfirm={() => {
-          if (deleteList !== null) void change(`/${deleteList}`, 'DELETE')
+          if (deleteList !== null) void watchlists.change({ type: 'delete', id: deleteList })
           setDeleteList(null)
         }}
       />

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calculatePivotTolerance } from '../src/components/lwc-chart/indicators/segment.ts'
+import { calculatePivotTolerance } from '../src/components/chart-workspace/chart/indicators/segment.ts'
 
-test('pivot tolerance uses exactly 150 bodies and sample standard deviation', () => {
-  const bodies = [999, ...Array(149).fill(0), 15]
-  assert.equal(calculatePivotTolerance(bodies, 148), null)
-  assert.ok(Math.abs(calculatePivotTolerance(bodies, 150) - Math.sqrt(1.5)) < 1e-12)
-  assert.equal(calculatePivotTolerance(Array(150).fill(3), 149), 0)
+test('pivot tolerance uses exactly 80 bodies and sample standard deviation', () => {
+  const bodies = [999, ...Array(79).fill(0), 15]
+  assert.equal(calculatePivotTolerance(bodies, 78), null)
+  assert.ok(Math.abs(calculatePivotTolerance(bodies, 80) - Math.sqrt(225 / 80)) < 1e-12)
+  assert.equal(calculatePivotTolerance(Array(80).fill(3), 79), 0)
 })

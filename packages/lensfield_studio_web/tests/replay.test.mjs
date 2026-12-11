@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { startReplay, advanceReplay } from '../src/components/chart-workspace/replay.ts'
-import { calculateEma } from '../src/components/lwc-chart/indicators/ema.ts'
+import { startReplay, advanceReplay } from '../src/components/chart-workspace/replay/replay.ts'
+import { calculateEma } from '../src/components/chart-workspace/chart/indicators/ema.ts'
 
 const candle = (time, close) => ({ time, open: close, high: close, low: close, close })
 

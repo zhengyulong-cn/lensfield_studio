@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calculateDevelopingSegment } from '../src/components/lwc-chart/indicators/segment.ts'
+import { calculateDevelopingSegment } from '../src/components/chart-workspace/chart/indicators/segment.ts'
 
 function candles(count, lastClose) {
   return Array.from({ length: count }, (_, index) => ({
@@ -43,16 +43,16 @@ test('a reversal before the minimum distance keeps the original leg provisional'
   }
 })
 
-test('a reversal at the minimum distance starts from the last pivot', () => {
+test('a reversal at minimum distance plus one starts from the last pivot', () => {
   for (const [pivots, close] of [
     [up, 85],
     [up, 100],
     [down, 115],
     [down, 100],
   ]) {
-    const result = calculateDevelopingSegment(candles(9, close), pivots)
+    const result = calculateDevelopingSegment(candles(10, close), pivots)
     assert.equal(result.from, pivots[1])
-    assert.deepEqual(result.to, { index: 8, price: close })
+    assert.deepEqual(result.to, { index: 9, price: close })
     assert.equal(result.replacesLastSegment, false)
   }
 })

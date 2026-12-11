@@ -1,4 +1,4 @@
-import type { KlineChartData } from '../lwc-chart'
+import type { KlineChartData } from '../chart'
 
 export type ReplayState = {
   candles: KlineChartData[]
