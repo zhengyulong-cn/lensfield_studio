@@ -1,5 +1,5 @@
 import type { CandlestickData, Time } from 'lightweight-charts'
-import { calculateEma } from './ema'
+import { calculateEma } from './ema.ts'
 
 type Candle = CandlestickData<Time>
 
@@ -11,9 +11,15 @@ export type SegmentPivot = {
   lower: number | null
 }
 export type ConfirmedPoint = { kind: 1 | -1; index: number; price: number }
+export type DevelopingSegment = {
+  from: ConfirmedPoint
+  to: { index: number; price: number }
+  replacesLastSegment: boolean
+}
 
 const LEFT_BARS = 4
 const RIGHT_BARS = 3
+const MINIMUM_DISTANCE = 3
 
 /** Confirm the bar three bars ago: left ties are allowed; right ties are not. */
 export function isConfirmedHigh(bars: Candle[], currentIndex: number, ema: number): boolean {
@@ -84,7 +90,9 @@ export function processPivot(
   const swing = Math.abs(candidate.price - last.price)
   const multiplier = distance <= 2 ? 7 : distance === 3 ? 5 : 1
   if (
-    distance > 3 ? swing >= (tolerance ?? 0) : tolerance !== null && swing >= tolerance * multiplier
+    distance > MINIMUM_DISTANCE
+      ? swing >= (tolerance ?? 0)
+      : tolerance !== null && swing >= tolerance * multiplier
   )
     pivots.push(candidate)
 }
@@ -119,4 +127,35 @@ export function calculateSegments(
     )
   }
   return pivots
+}
+
+/** Derive the current provisional leg without changing confirmed pivots. */
+export function calculateDevelopingSegment(
+  bars: Candle[],
+  pivots: SegmentPivot[],
+): DevelopingSegment | null {
+  const last = pivots.at(-1)
+  const previous = pivots.at(-2)
+  const currentIndex = bars.length - 1
+  if (
+    !last ||
+    !previous ||
+    last.kind === previous.kind ||
+    previous.index < 0 ||
+    last.index <= previous.index ||
+    last.index >= currentIndex
+  )
+    return null
+  const price = bars[currentIndex].close
+  const breaksEnd = last.kind === 1 ? price > last.price : price < last.price
+  const reversesFromEnd = last.kind === 1 ? price < last.price : price > last.price
+
+  if (breaksEnd) {
+    return { from: previous, to: { index: currentIndex, price }, replacesLastSegment: true }
+  }
+  if (!reversesFromEnd) return null
+  if (currentIndex - last.index < MINIMUM_DISTANCE + 1) {
+    return { from: previous, to: last, replacesLastSegment: true }
+  }
+  return { from: last, to: { index: currentIndex, price }, replacesLastSegment: false }
 }

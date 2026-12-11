@@ -8,7 +8,7 @@ import type {
   SeriesAttachedParameter,
   Time,
 } from 'lightweight-charts'
-import { calculateConfirmedPoints, calculateSegments } from './segment'
+import { calculateConfirmedPoints, calculateDevelopingSegment, calculateSegments } from './segment'
 import { calculateCandleSignals } from './candle-signals'
 import type { ConfirmedPoint, SegmentPivot } from './segment'
 import type { IndicatorHandle } from './chart'
@@ -66,7 +66,9 @@ class SegmentPrimitive implements ISeriesPrimitive<Time> {
             context.strokeRect(left, top, right - left, bottom - top)
           }
           const points = this.pivots.slice(-501)
+          const developing = calculateDevelopingSegment(this.bars, this.pivots)
           for (let i = 1; i < points.length; i++) {
+            if (developing?.replacesLastSegment && i === points.length - 1) continue
             const from = points[i - 1]
             const to = points[i]
             const x1 = x(from.index)
@@ -80,6 +82,24 @@ class SegmentPrimitive implements ISeriesPrimitive<Time> {
             context.moveTo(x1, y1)
             context.lineTo(x2, y2)
             context.stroke()
+          }
+          if (developing) {
+            const x1 = x(developing.from.index)
+            const x2 = x(developing.to.index)
+            const y1 = y(developing.from.price)
+            const y2 = y(developing.to.price)
+            if (x1 !== null && x2 !== null && y1 !== null && y2 !== null) {
+              context.save()
+              context.strokeStyle =
+                developing.to.price >= developing.from.price ? '#dc2626' : '#16803c'
+              context.lineWidth = 1
+              context.setLineDash([5, 4])
+              context.beginPath()
+              context.moveTo(x1, y1)
+              context.lineTo(x2, y2)
+              context.stroke()
+              context.restore()
+            }
           }
           context.font = '12px system-ui, sans-serif'
           context.textAlign = 'center'
