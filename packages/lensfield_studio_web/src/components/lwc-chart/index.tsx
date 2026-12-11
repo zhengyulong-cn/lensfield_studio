@@ -3,6 +3,7 @@ import type { CandlestickData, IChartApi, ISeriesApi, Time } from 'lightweight-c
 import { useEffect, useRef } from 'react'
 import { updateIndicators } from './indicators/chart'
 import type { IndicatorHandles } from './indicators/chart'
+import DevelopingStructureStatus from './DevelopingStructureStatus'
 
 export type KlineChartData = CandlestickData<Time>
 
@@ -122,11 +123,14 @@ export default function KlineChart({
   }, [enabledIndicators])
 
   return (
-    <div
-      ref={containerRef}
-      className={`size-full ${className}`}
-      role="img"
-      aria-label="K 线图，时间为北京时间，红色上涨、绿色下跌"
-    />
+    <div className={`relative size-full ${className}`}>
+      <div
+        ref={containerRef}
+        className="size-full"
+        role="img"
+        aria-label="K 线图，时间为北京时间，红色上涨、绿色下跌"
+      />
+      {enabledIndicators.includes('segment') && <DevelopingStructureStatus data={data} />}
+    </div>
   )
 }

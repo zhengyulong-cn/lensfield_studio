@@ -8,7 +8,9 @@ import type {
   SeriesAttachedParameter,
   Time,
 } from 'lightweight-charts'
-import { calculateConfirmedPoints, calculateDevelopingSegment, calculateSegments } from './segment'
+import { calculateConfirmedPoints, calculateSegments } from './segment'
+import { calculateDevelopingStructure } from './developing-structure'
+import type { DevelopingStructureStatus } from './developing-structure'
 import { calculateCandleSignals } from './candle-signals'
 import { calculateStructures } from './structure'
 import { drawStructureLabels } from './structure-chart'
@@ -21,6 +23,7 @@ class SegmentPrimitive implements ISeriesPrimitive<Time> {
   private pivots: SegmentPivot[] = []
   private confirmedPoints: ConfirmedPoint[] = []
   private structures: StructureSignal[] = []
+  private developing: DevelopingStructureStatus = { type: 'unavailable' }
   private requestUpdate?: () => void
 
   private chart: IChartApi
@@ -46,6 +49,7 @@ class SegmentPrimitive implements ISeriesPrimitive<Time> {
     this.pivots = pivots
     this.confirmedPoints = confirmedPoints
     this.structures = calculateStructures(pivots)
+    this.developing = calculateDevelopingStructure(bars, pivots)
     this.requestUpdate?.()
   }
 
@@ -71,7 +75,7 @@ class SegmentPrimitive implements ISeriesPrimitive<Time> {
             context.strokeRect(left, top, right - left, bottom - top)
           }
           const points = this.pivots.slice(-501)
-          const developing = calculateDevelopingSegment(this.bars, this.pivots)
+          const developing = this.developing.type === 'unavailable' ? null : this.developing.segment
           for (let i = 1; i < points.length; i++) {
             if (developing?.replacesLastSegment && i === points.length - 1) continue
             const from = points[i - 1]

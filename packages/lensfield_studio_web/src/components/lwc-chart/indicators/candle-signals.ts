@@ -1,8 +1,20 @@
 import type { CandlestickData, SeriesMarker, Time } from 'lightweight-charts'
 
-/** Detect engulfing and long-shadow signals independently of segment pivots. */
-export function calculateCandleSignals(bars: CandlestickData<Time>[]): SeriesMarker<Time>[] {
-  const markers: SeriesMarker<Time>[] = []
+export type CandleSignalFlags = {
+  rawBullishEngulfing: boolean
+  rawBearishEngulfing: boolean
+  bullishEngulfing: boolean
+  bearishEngulfing: boolean
+  longUpperShadow: boolean
+  longLowerShadow: boolean
+  shadowReady: boolean
+}
+
+const SHADOW_PERIOD = 150
+
+/** Compute the same signals used by the standalone marker indicator. */
+export function calculateCandleSignalFlags(bars: CandlestickData<Time>[]): CandleSignalFlags[] {
+  const signals: CandleSignalFlags[] = []
   const bodies = bars.map((bar) => Math.abs(bar.close - bar.open))
   let recentDown = -1
   let recentUp = -1
@@ -23,12 +35,37 @@ export function calculateCandleSignals(bars: CandlestickData<Time>[]): SeriesMar
     const firstBull = bullish && bullishCount <= 2
     const firstBear = bearish && bearishCount <= 1
     bodySum += bodies[i]
-    if (i >= 320) bodySum -= bodies[i - 320]
-    const average = i >= 319 ? bodySum / 320 : null
+    if (i >= SHADOW_PERIOD) bodySum -= bodies[i - SHADOW_PERIOD]
+    const average = i >= SHADOW_PERIOD - 1 ? bodySum / SHADOW_PERIOD : null
     const upper = bar.high - (bar.close > bar.open ? bar.close : bar.open)
     const lower = (bar.close > bar.open ? bar.open : bar.close) - bar.low
     const longUpper = average !== null && upper > 2 * average
     const longLower = average !== null && lower > 2 * average
+    signals.push({
+      rawBullishEngulfing: bullish,
+      rawBearishEngulfing: bearish,
+      bullishEngulfing: firstBull,
+      bearishEngulfing: firstBear,
+      longUpperShadow: longUpper,
+      longLowerShadow: longLower,
+      shadowReady: average !== null,
+    })
+  }
+  return signals
+}
+
+/** Detect engulfing and long-shadow markers independently of segment pivots. */
+export function calculateCandleSignals(bars: CandlestickData<Time>[]): SeriesMarker<Time>[] {
+  const markers: SeriesMarker<Time>[] = []
+  const signals = calculateCandleSignalFlags(bars)
+  for (let i = 0; i < bars.length; i++) {
+    const bar = bars[i]
+    const {
+      bullishEngulfing: firstBull,
+      bearishEngulfing: firstBear,
+      longUpperShadow: longUpper,
+      longLowerShadow: longLower,
+    } = signals[i]
     const below = [firstBull && '⏫', longLower && '👆'].filter(Boolean).join(' ')
     const above = [firstBear && '⏬', longUpper && '👇'].filter(Boolean).join(' ')
     if (below)

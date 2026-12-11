@@ -19,7 +19,7 @@ export type DevelopingSegment = {
 
 const LEFT_BARS = 4
 const RIGHT_BARS = 3
-const MINIMUM_DISTANCE = 3
+export const MINIMUM_DISTANCE = 3
 const PIVOT_TOLERANCE_PERIOD = 80
 
 /** Confirm the bar three bars ago: left ties are allowed; right ties are not. */
@@ -55,7 +55,8 @@ export function calculatePivotTolerance(bodies: number[], currentIndex: number):
   )
 }
 
-function createPivot(
+/** Build a zone for a pivot at the supplied candle and volatility tolerance. */
+export function createPivot(
   bars: Candle[],
   kind: 1 | -1,
   index: number,
