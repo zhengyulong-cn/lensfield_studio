@@ -7,6 +7,8 @@ type Props = {
   onPeriodChange: (period: number) => void
   onSearch: () => void
   onScan: () => void
+  replayMode: 'off' | 'selecting' | 'active'
+  onReplay: () => void
   enabledIndicators: string[]
   onIndicatorChange: (id: string, enabled: boolean) => void
 }
@@ -16,6 +18,8 @@ export default function Toolbar({
   onPeriodChange,
   onSearch,
   onScan,
+  replayMode,
+  onReplay,
   enabledIndicators,
   onIndicatorChange,
 }: Props) {
@@ -80,6 +84,16 @@ export default function Toolbar({
           </div>
         </Popover.Content>
       </Popover.Root>
+      <Button
+        type="button"
+        variant={replayMode === 'off' ? 'soft' : 'solid'}
+        color="indigo"
+        size="1"
+        onClick={onReplay}
+        aria-pressed={replayMode !== 'off'}
+      >
+        回放
+      </Button>
       <Button color="orange" onClick={onScan}>
         技术信号扫描
       </Button>

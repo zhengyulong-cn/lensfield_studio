@@ -1,6 +1,6 @@
 import { CandlestickSeries, ColorType, CrosshairMode, createChart } from 'lightweight-charts'
-import type { CandlestickData, IChartApi, ISeriesApi, Time } from 'lightweight-charts'
-import { useEffect, useRef } from 'react'
+import type { CandlestickData, IChartApi, ISeriesApi, Logical, Time } from 'lightweight-charts'
+import { useEffect, useRef, useState } from 'react'
 import { updateIndicators } from './indicators/chart'
 import type { IndicatorHandles } from './indicators/chart'
 import DevelopingStructureStatus from './DevelopingStructureStatus'
@@ -11,6 +11,10 @@ type KlineChartProps = {
   data: KlineChartData[]
   className?: string
   enabledIndicators?: string[]
+  selectingReplay?: boolean
+  replayActive?: boolean
+  onReplaySelect?: (index: number) => void
+  onReplayCancel?: () => void
 }
 
 const noIndicators: string[] = []
@@ -35,12 +39,18 @@ export default function KlineChart({
   data,
   className = '',
   enabledIndicators = noIndicators,
+  selectingReplay = false,
+  replayActive = false,
+  onReplaySelect,
+  onReplayCancel,
 }: KlineChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const fittedRef = useRef(false)
   const indicatorSeriesRef = useRef<IndicatorHandles>(new Map())
+  const [selection, setSelection] = useState<{ index: number; x: number } | null>(null)
+  const wasReplayingRef = useRef(false)
 
   useEffect(() => {
     const container = containerRef.current
@@ -110,7 +120,38 @@ export default function KlineChart({
       })
       fittedRef.current = true
     }
-  }, [data])
+    if (replayActive && !wasReplayingRef.current && data.length) {
+      chartRef.current?.timeScale().setVisibleLogicalRange({
+        from: Math.max(0, data.length - 200) - 0.5,
+        to: data.length + 4.5,
+      })
+    }
+    if (!replayActive && wasReplayingRef.current && !selectingReplay)
+      chartRef.current?.timeScale().scrollToPosition(5, false)
+    wasReplayingRef.current = replayActive
+  }, [data, replayActive, selectingReplay])
+
+  useEffect(() => {
+    if (!selectingReplay) return
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onReplayCancel?.()
+    }
+    window.addEventListener('keydown', cancel)
+    return () => window.removeEventListener('keydown', cancel)
+  }, [selectingReplay, onReplayCancel])
+
+  function selectionAt(clientX: number) {
+    const rect = containerRef.current?.getBoundingClientRect()
+    const scale = chartRef.current?.timeScale()
+    if (!rect || !scale) return null
+    const offset = clientX - rect.left
+    if (offset < 0 || offset >= scale.width()) return null
+    const logical = scale.coordinateToLogical(offset)
+    if (logical === null || logical < -0.5 || logical >= data.length - 0.5) return null
+    const index = Math.round(logical)
+    const x = scale.logicalToCoordinate(index as Logical)
+    return x === null ? null : { index, x }
+  }
 
   useEffect(() => {
     if (chartRef.current && seriesRef.current)
@@ -131,6 +172,37 @@ export default function KlineChart({
         aria-label="K 线图，时间为北京时间，红色上涨、绿色下跌"
       />
       {enabledIndicators.includes('segment') && <DevelopingStructureStatus data={data} />}
+      {selectingReplay && (
+        <div
+          className="absolute inset-0 z-20 cursor-crosshair"
+          aria-label="选择回放起点：左键选择，右键或 Escape 取消"
+          onPointerEnter={(event) => setSelection(selectionAt(event.clientX))}
+          onPointerMove={(event) => setSelection(selectionAt(event.clientX))}
+          onPointerLeave={() => setSelection(null)}
+          onPointerDownCapture={(event) => {
+            if (event.button === 2) event.stopPropagation()
+          }}
+          onContextMenuCapture={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            onReplayCancel?.()
+          }}
+          onClick={(event) => {
+            const selected = selectionAt(event.clientX)
+            if (selected) onReplaySelect?.(selected.index)
+          }}
+        >
+          {selection && (
+            <div
+              className="pointer-events-none absolute inset-y-0 border-l border-dashed border-indigo-500"
+              style={{ left: selection.x }}
+            />
+          )}
+          <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-md bg-slate-900/90 px-3 py-2 text-xs text-white shadow-sm">
+            选择回放起点 · 左键确认 · 右键或 Esc 取消
+          </div>
+        </div>
+      )}
     </div>
   )
 }

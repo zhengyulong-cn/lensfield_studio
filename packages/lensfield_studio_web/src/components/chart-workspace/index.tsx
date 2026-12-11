@@ -29,6 +29,7 @@ export default function ChartWorkspace() {
   })
   const contracts = contractsQuery.data ?? []
   const [period, setPeriod] = useState(300)
+  const [replayMode, setReplayMode] = useState<'off' | 'selecting' | 'active'>('off')
   const [enabledIndicators, setEnabledIndicators] = useState<string[]>([])
   const [watchlistOpen, setWatchlistOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -64,6 +65,7 @@ export default function ChartWorkspace() {
   }
 
   function addSymbol(value: string) {
+    if (value !== symbol) setReplayMode('off')
     setSymbol(value)
   }
 
@@ -75,9 +77,14 @@ export default function ChartWorkspace() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#f5f6f9] text-slate-700">
       <Toolbar
         period={period}
-        onPeriodChange={setPeriod}
+        onPeriodChange={(value) => {
+          if (value !== period) setReplayMode('off')
+          setPeriod(value)
+        }}
         onSearch={() => setSearchOpen(true)}
         onScan={() => setScanOpen(true)}
+        replayMode={replayMode}
+        onReplay={() => setReplayMode(replayMode === 'selecting' ? 'off' : 'selecting')}
         enabledIndicators={enabledIndicators}
         onIndicatorChange={(id, enabled) =>
           setEnabledIndicators((current) =>
@@ -94,7 +101,13 @@ export default function ChartWorkspace() {
           onRemove={() => {}}
         >
           <div className="flex min-h-0 min-w-0 flex-1">
-            <ChartPane symbol={symbol} interval={period} enabledIndicators={enabledIndicators} />
+            <ChartPane
+              symbol={symbol}
+              interval={period}
+              enabledIndicators={enabledIndicators}
+              replayMode={replayMode}
+              onReplayModeChange={setReplayMode}
+            />
           </div>
         </WatchlistContextMenu>
         <Sidebar
@@ -102,7 +115,7 @@ export default function ChartWorkspace() {
           symbol={symbol}
           open={watchlistOpen}
           onToggle={toggleWatchlist}
-          onSelect={setSymbol}
+          onSelect={addSymbol}
           lists={lists}
           activeListId={selectedListId}
           onListSelect={setActiveListId}
