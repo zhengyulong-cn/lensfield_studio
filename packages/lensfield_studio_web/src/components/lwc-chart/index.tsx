@@ -1,4 +1,4 @@
-import { CandlestickSeries, ColorType, createChart } from 'lightweight-charts'
+import { CandlestickSeries, ColorType, CrosshairMode, createChart } from 'lightweight-charts'
 import type { CandlestickData, IChartApi, ISeriesApi, Time } from 'lightweight-charts'
 import { useEffect, useRef } from 'react'
 import { updateIndicators } from './indicators/chart'
@@ -45,10 +45,13 @@ export default function KlineChart({
     const container = containerRef.current
     if (!container) return
     const indicatorSeries = indicatorSeriesRef.current
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
     const chart = createChart(container, {
       width: container.clientWidth,
       height: container.clientHeight,
+      crosshair: { mode: CrosshairMode.Normal },
+      kineticScroll: { mouse: !reducedMotion.matches, touch: !reducedMotion.matches },
       layout: {
         background: { type: ColorType.Solid, color: '#ffffff' },
         textColor: '#64748b',
@@ -78,9 +81,16 @@ export default function KlineChart({
       chart.resize(container.clientWidth, container.clientHeight)
     })
     observer.observe(container)
+    const updateMotionPreference = () => {
+      chart.applyOptions({
+        kineticScroll: { mouse: !reducedMotion.matches, touch: !reducedMotion.matches },
+      })
+    }
+    reducedMotion.addEventListener('change', updateMotionPreference)
 
     return () => {
       observer.disconnect()
+      reducedMotion.removeEventListener('change', updateMotionPreference)
       chartRef.current = null
       seriesRef.current = null
       for (const handle of indicatorSeries.values()) handle.dispose()
