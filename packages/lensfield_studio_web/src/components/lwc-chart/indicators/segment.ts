@@ -20,6 +20,7 @@ export type DevelopingSegment = {
 const LEFT_BARS = 4
 const RIGHT_BARS = 3
 const MINIMUM_DISTANCE = 3
+const PIVOT_TOLERANCE_PERIOD = 80
 
 /** Confirm the bar three bars ago: left ties are allowed; right ties are not. */
 export function isConfirmedHigh(bars: Candle[], currentIndex: number, ema: number): boolean {
@@ -44,12 +45,14 @@ export function isConfirmedLow(bars: Candle[], currentIndex: number, ema: number
   return true
 }
 
-/** Sample standard deviation of the most recent 500 candle body sizes. */
+/** Sample standard deviation of the most recent 150 candle body sizes. */
 export function calculatePivotTolerance(bodies: number[], currentIndex: number): number | null {
-  if (currentIndex < 499) return null
-  const sample = bodies.slice(currentIndex - 499, currentIndex + 1)
-  const mean = sample.reduce((sum, value) => sum + value, 0) / 500
-  return Math.sqrt(sample.reduce((sum, value) => sum + (value - mean) ** 2, 0) / 499)
+  if (currentIndex < PIVOT_TOLERANCE_PERIOD - 1) return null
+  const sample = bodies.slice(currentIndex - PIVOT_TOLERANCE_PERIOD + 1, currentIndex + 1)
+  const mean = sample.reduce((sum, value) => sum + value, 0) / PIVOT_TOLERANCE_PERIOD
+  return Math.sqrt(
+    sample.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (PIVOT_TOLERANCE_PERIOD - 1),
+  )
 }
 
 function createPivot(

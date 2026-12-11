@@ -10,13 +10,17 @@ import type {
 } from 'lightweight-charts'
 import { calculateConfirmedPoints, calculateDevelopingSegment, calculateSegments } from './segment'
 import { calculateCandleSignals } from './candle-signals'
+import { calculateStructures } from './structure'
+import { drawStructureLabels } from './structure-chart'
 import type { ConfirmedPoint, SegmentPivot } from './segment'
+import type { StructureSignal } from './structure'
 import type { IndicatorHandle } from './chart'
 
 class SegmentPrimitive implements ISeriesPrimitive<Time> {
   private bars: CandlestickData<Time>[] = []
   private pivots: SegmentPivot[] = []
   private confirmedPoints: ConfirmedPoint[] = []
+  private structures: StructureSignal[] = []
   private requestUpdate?: () => void
 
   private chart: IChartApi
@@ -41,6 +45,7 @@ class SegmentPrimitive implements ISeriesPrimitive<Time> {
     this.bars = bars
     this.pivots = pivots
     this.confirmedPoints = confirmedPoints
+    this.structures = calculateStructures(pivots)
     this.requestUpdate?.()
   }
 
@@ -48,7 +53,7 @@ class SegmentPrimitive implements ISeriesPrimitive<Time> {
     zOrder: () => 'normal',
     renderer: () => ({
       draw: (target) =>
-        target.useMediaCoordinateSpace(({ context }) => {
+        target.useMediaCoordinateSpace(({ context, mediaSize }) => {
           const x = (index: number) =>
             this.chart.timeScale().timeToCoordinate(this.bars[index].time)
           const y = (price: number) => this.source.priceToCoordinate(price)
@@ -107,10 +112,18 @@ class SegmentPrimitive implements ISeriesPrimitive<Time> {
             const px = x(pivot.index)
             const py = y(pivot.price)
             if (px === null || py === null) continue
-            context.fillStyle = pivot.kind === 1 ? '#16803c' : '#dc2626'
+            context.fillStyle = '#000000'
             context.textBaseline = pivot.kind === 1 ? 'bottom' : 'top'
             context.fillText(pivot.kind === 1 ? 'H' : 'L', px, py + (pivot.kind === 1 ? -5 : 5))
           }
+          drawStructureLabels(
+            context,
+            this.chart,
+            this.source,
+            this.bars,
+            this.structures,
+            mediaSize.width,
+          )
         }),
     }),
   }
