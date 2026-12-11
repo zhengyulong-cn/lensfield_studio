@@ -1,4 +1,5 @@
-import { Button } from '@radix-ui/themes'
+import { Button, Checkbox, Popover } from '@radix-ui/themes'
+import { indicators } from '../lwc-chart/indicators'
 import { intervals } from './config'
 
 type Props = {
@@ -6,9 +7,18 @@ type Props = {
   onPeriodChange: (period: number) => void
   onSearch: () => void
   onScan: () => void
+  enabledIndicators: string[]
+  onIndicatorChange: (id: string, enabled: boolean) => void
 }
 
-export default function Toolbar({ period, onPeriodChange, onSearch, onScan }: Props) {
+export default function Toolbar({
+  period,
+  onPeriodChange,
+  onSearch,
+  onScan,
+  enabledIndicators,
+  onIndicatorChange,
+}: Props) {
   const controlClass =
     'rounded p-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 cursor-pointer'
 
@@ -43,10 +53,34 @@ export default function Toolbar({ period, onPeriodChange, onSearch, onScan }: Pr
           </button>
         ))}
       </div>
-      <Button
-        color="orange"
-        onClick={onScan}
-      >
+      <Popover.Root>
+        <Popover.Trigger>
+          <Button type="button" variant="soft" color="gray" size="1">
+            指标{enabledIndicators.length ? ` (${enabledIndicators.length})` : ''}
+          </Button>
+        </Popover.Trigger>
+        <Popover.Content size="2" width="240px" aria-label="图表指标">
+          <p className="mb-3 text-sm font-semibold text-slate-900">图表指标</p>
+          <div className="flex flex-col gap-2">
+            {indicators.map((indicator) => (
+              <label
+                key={indicator.id}
+                className="flex cursor-pointer items-start gap-2 rounded px-1 py-1 text-sm text-slate-800 hover:bg-slate-50"
+              >
+                <Checkbox
+                  checked={enabledIndicators.includes(indicator.id)}
+                  onCheckedChange={(checked) => onIndicatorChange(indicator.id, checked === true)}
+                />
+                <span>
+                  <span className="block font-medium">{indicator.label}</span>
+                  <span className="block text-xs text-slate-500">{indicator.description}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </Popover.Content>
+      </Popover.Root>
+      <Button color="orange" onClick={onScan}>
         技术信号扫描
       </Button>
     </div>

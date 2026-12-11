@@ -40,14 +40,23 @@ async function fetchKlines(
   return [...byTime.entries()].sort(([a], [b]) => a - b).map(([, candle]) => candle)
 }
 
-type Props = { symbol: string; interval: number }
+type Props = { symbol: string; interval: number; enabledIndicators: string[] }
 
-export default function ChartPane({ symbol, interval }: Props) {
-  return <ChartPaneContent key={`${symbol}-${interval}`} symbol={symbol} interval={interval} />
+export default function ChartPane({ symbol, interval, enabledIndicators }: Props) {
+  return (
+    <ChartPaneContent
+      key={`${symbol}-${interval}`}
+      symbol={symbol}
+      interval={interval}
+      enabledIndicators={enabledIndicators}
+    />
+  )
 }
 
-function ChartPaneContent({ symbol, interval }: Props) {
-  const [live, setLive] = useState<{ candle: KlineChartData; bucketStart: number | null } | null>(null)
+function ChartPaneContent({ symbol, interval, enabledIndicators }: Props) {
+  const [live, setLive] = useState<{ candle: KlineChartData; bucketStart: number | null } | null>(
+    null,
+  )
   const [status, setStatus] = useState('连接中')
   const [price, setPrice] = useState<number | null>(null)
   const query = useQuery({
@@ -96,10 +105,15 @@ function ChartPaneContent({ symbol, interval }: Props) {
             close: Number(row.close),
           }
           if (message.type === 'kline') {
-            const bucketStart = typeof row.bucket_start === 'string'
-              ? Math.floor(Date.parse(row.bucket_start) / 1000)
-              : null
-            setLive({ candle, bucketStart: bucketStart !== null && Number.isFinite(bucketStart) ? bucketStart : null })
+            const bucketStart =
+              typeof row.bucket_start === 'string'
+                ? Math.floor(Date.parse(row.bucket_start) / 1000)
+                : null
+            setLive({
+              candle,
+              bucketStart:
+                bucketStart !== null && Number.isFinite(bucketStart) ? bucketStart : null,
+            })
             setStatus('实时更新')
           } else {
             setLive(null)
@@ -203,7 +217,11 @@ function ChartPaneContent({ symbol, interval }: Props) {
             </button>
           </div>
         ) : query.data?.length ? (
-          <KlineChart key={`${symbol}-${interval}`} data={candles} />
+          <KlineChart
+            key={`${symbol}-${interval}`}
+            data={candles}
+            enabledIndicators={enabledIndicators}
+          />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-slate-500">
             暂无 K 线数据

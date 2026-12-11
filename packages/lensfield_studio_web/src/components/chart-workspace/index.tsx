@@ -18,13 +18,18 @@ export default function ChartWorkspace() {
     queryFn: async ({ signal }): Promise<Contract[]> => {
       const response = await fetch('/api/v1/futures/contracts', { signal })
       if (!response.ok) throw new Error('获取合约列表失败')
-      const rows = await response.json() as { exchange: string; contract: string; contractName: string }[]
+      const rows = (await response.json()) as {
+        exchange: string
+        contract: string
+        contractName: string
+      }[]
       return rows.map((row) => ({ symbol: contractKey(row), name: row.contractName }))
     },
     staleTime: 5 * 60 * 1000,
   })
   const contracts = contractsQuery.data ?? []
   const [period, setPeriod] = useState(300)
+  const [enabledIndicators, setEnabledIndicators] = useState<string[]>([])
   const [watchlistOpen, setWatchlistOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
   const [scanOpen, setScanOpen] = useState(false)
@@ -73,6 +78,12 @@ export default function ChartWorkspace() {
         onPeriodChange={setPeriod}
         onSearch={() => setSearchOpen(true)}
         onScan={() => setScanOpen(true)}
+        enabledIndicators={enabledIndicators}
+        onIndicatorChange={(id, enabled) =>
+          setEnabledIndicators((current) =>
+            enabled ? [...new Set([...current, id])] : current.filter((item) => item !== id),
+          )
+        }
       />
       <div className="relative flex min-h-0 flex-1">
         <WatchlistContextMenu
@@ -83,7 +94,7 @@ export default function ChartWorkspace() {
           onRemove={() => {}}
         >
           <div className="flex min-h-0 min-w-0 flex-1">
-            <ChartPane symbol={symbol} interval={period} />
+            <ChartPane symbol={symbol} interval={period} enabledIndicators={enabledIndicators} />
           </div>
         </WatchlistContextMenu>
         <Sidebar
@@ -102,7 +113,10 @@ export default function ChartWorkspace() {
             void change(`/${from}/move`, 'POST', { ...contractRef(value), target_list_id: to })
           }
           onRemove={(id, value) =>
-            void change(`/${id}/items/${encodeURIComponent(contractRef(value).exchange)}/${encodeURIComponent(contractRef(value).contract)}`, 'DELETE')
+            void change(
+              `/${id}/items/${encodeURIComponent(contractRef(value).exchange)}/${encodeURIComponent(contractRef(value).contract)}`,
+              'DELETE',
+            )
           }
           ordering={ordering}
           onReorder={async (id, movedSymbol, targetIndex) => {

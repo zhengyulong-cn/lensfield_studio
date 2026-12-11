@@ -1,0 +1,70 @@
+import type { CandlestickData, HistogramData, LineData, Time } from 'lightweight-charts'
+import { calculateEma } from './ema'
+import { calculateMacd } from './macd'
+
+export type IndicatorLine = {
+  id: string
+  label: string
+  color: string
+  type?: 'line' | 'histogram'
+  calculate: (data: CandlestickData<Time>[]) => (LineData<Time> | HistogramData<Time>)[]
+}
+
+export type Indicator = {
+  id: string
+  label: string
+  description: string
+  placement: 'overlay' | 'pane'
+  lines: IndicatorLine[]
+}
+
+/** Add new indicator definitions here to make them available in the toolbar. */
+export const indicators: Indicator[] = [
+  {
+    id: 'ema',
+    label: 'EMA',
+    description: 'EMA 20 / 120',
+    placement: 'overlay',
+    lines: [
+      {
+        id: 'ema20',
+        label: 'EMA 20',
+        color: '#ea8a22',
+        calculate: (data) => calculateEma(data, 20),
+      },
+      {
+        id: 'ema120',
+        label: 'EMA 120',
+        color: '#6366f1',
+        calculate: (data) => calculateEma(data, 120),
+      },
+    ],
+  },
+  {
+    id: 'macd',
+    label: 'MACD',
+    description: 'DIFF 4 / 20 · DEA 12',
+    placement: 'pane',
+    lines: [
+      {
+        id: 'macd-histogram',
+        label: 'MACD',
+        color: '#e05a5a',
+        type: 'histogram',
+        calculate: (data) => calculateMacd(data).histogram,
+      },
+      {
+        id: 'macd-diff',
+        label: 'DIFF',
+        color: '#475569',
+        calculate: (data) => calculateMacd(data).diff,
+      },
+      {
+        id: 'macd-dea',
+        label: 'DEA',
+        color: '#d99b13',
+        calculate: (data) => calculateMacd(data).dea,
+      },
+    ],
+  },
+]

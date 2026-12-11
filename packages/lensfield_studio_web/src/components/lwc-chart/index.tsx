@@ -1,13 +1,18 @@
 import { CandlestickSeries, ColorType, createChart } from 'lightweight-charts'
 import type { CandlestickData, IChartApi, ISeriesApi, Time } from 'lightweight-charts'
 import { useEffect, useRef } from 'react'
+import { updateIndicators } from './indicators/chart'
+import type { IndicatorHandles } from './indicators/chart'
 
 export type KlineChartData = CandlestickData<Time>
 
 type KlineChartProps = {
   data: KlineChartData[]
   className?: string
+  enabledIndicators?: string[]
 }
+
+const noIndicators: string[] = []
 
 const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
@@ -25,15 +30,21 @@ function formatTime(time: Time) {
 }
 
 /** Displays one candlestick series. Data must be ordered by time with no duplicates. */
-export default function KlineChart({ data, className = '' }: KlineChartProps) {
+export default function KlineChart({
+  data,
+  className = '',
+  enabledIndicators = noIndicators,
+}: KlineChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const fittedRef = useRef(false)
+  const indicatorSeriesRef = useRef<IndicatorHandles>(new Map())
 
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
+    const indicatorSeries = indicatorSeriesRef.current
 
     const chart = createChart(container, {
       width: container.clientWidth,
@@ -72,6 +83,9 @@ export default function KlineChart({ data, className = '' }: KlineChartProps) {
       observer.disconnect()
       chartRef.current = null
       seriesRef.current = null
+      for (const handle of indicatorSeries.values()) handle.dispose()
+      indicatorSeries.clear()
+      fittedRef.current = false
       chart.remove()
     }
   }, [])
@@ -79,10 +93,23 @@ export default function KlineChart({ data, className = '' }: KlineChartProps) {
   useEffect(() => {
     seriesRef.current?.setData(data)
     if (data.length && !fittedRef.current) {
-      chartRef.current?.timeScale().fitContent()
+      chartRef.current?.timeScale().setVisibleLogicalRange({
+        from: Math.max(0, data.length - 200) - 0.5,
+        to: data.length + 4.5,
+      })
       fittedRef.current = true
     }
   }, [data])
+
+  useEffect(() => {
+    if (chartRef.current && seriesRef.current)
+      updateIndicators(
+        chartRef.current,
+        seriesRef.current,
+        indicatorSeriesRef.current,
+        enabledIndicators,
+      )
+  }, [enabledIndicators])
 
   return (
     <div
