@@ -8,10 +8,15 @@ export type LayoutAction =
   | { type: 'indicator'; id: string; enabled: boolean }
 
 export const layoutCounts: Record<ChartLayout, number> = { single: 1, '1x2': 2, '2x1': 2, '2x2': 4 }
+const defaultIndicators = ['volume', 'segment', 'ema', 'macd']
 export const initialLayoutState: LayoutState = {
   layout: 'single',
   activeId: 0,
-  panels: Array.from({ length: 4 }, (_, id) => ({ id, period: 300, indicators: [] })),
+  panels: Array.from({ length: 4 }, (_, id) => ({
+    id,
+    period: 300,
+    indicators: [...defaultIndicators],
+  })),
 }
 
 /** One market subscription per visible period, regardless of how many charts use it. */

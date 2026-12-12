@@ -11,7 +11,7 @@ import {
 } from '../components/chart-workspace/layout/layout'
 
 export default function Charts() {
-  const [symbol, setSymbol] = useState(contractKey({ exchange: 'DCE', contract: 'jm2701' }))
+  const [symbol, setSymbol] = useState(contractKey({ exchange: 'DCE', contract: 'jm2705' }))
   const [layout, dispatchLayout] = useReducer(reduceLayout, initialLayoutState)
   const periods = visiblePeriods(layout)
   const market5 = useChartMarketData(symbol, 300, periods.has(300))

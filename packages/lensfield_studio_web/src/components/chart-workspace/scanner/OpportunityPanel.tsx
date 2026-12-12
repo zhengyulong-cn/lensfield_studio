@@ -1,4 +1,4 @@
-import { Button, Select, Switch } from '@radix-ui/themes'
+import { Button, Checkbox, Select, Switch } from '@radix-ui/themes'
 import { CheckCircledIcon, CrossCircledIcon } from '@radix-ui/react-icons'
 import { useEffect, useMemo, useState } from 'react'
 import { mergeCandles } from '../market'
@@ -11,6 +11,12 @@ import { calculateMacd } from '../chart/indicators/macd'
 import { calculateCandleSignalFlags } from '../chart/indicators/candle-signals'
 import { classifyVolume } from '../chart/indicators/volume'
 import type { VolumeLevel } from '../chart/indicators/volume'
+import {
+  concludeOpportunity,
+  matchesFiveMinuteStructure,
+  matchesOpportunityFilter,
+} from './opportunity-conclusion'
+import type { ConclusionAnalysis, MacdState } from './opportunity-conclusion'
 
 type PeriodData = {
   history: KlineChartData[]
@@ -71,6 +77,7 @@ function usePeriod(
 function analyze(
   data: PeriodData,
   includeVolume = false,
+  auto = false,
 ): {
   structure: string
   structureKind?: 1 | -1
@@ -78,12 +85,33 @@ function analyze(
   macd: string
   candle: string
   candleVolume?: VolumeLevel
+  conclusion: ConclusionAnalysis
 } {
   if (!data.loaded)
-    return { structure: '加载中…', developing: '加载中…', macd: '加载中…', candle: '加载中…' }
-  if (data.error) return { structure: data.error, developing: '—', macd: '—', candle: '—' }
+    return {
+      structure: '加载中…',
+      developing: '加载中…',
+      macd: '加载中…',
+      candle: '加载中…',
+      conclusion: { status: 'loading', structure: null, macd: '数据不足' },
+    }
+  if (data.error)
+    return {
+      structure: data.error,
+      developing: '—',
+      macd: '—',
+      candle: '—',
+      conclusion: { status: 'error', structure: null, macd: '数据不足' },
+    }
   const bars = data.history.length ? mergeCandles(data.history, data.live) : []
-  if (!bars.length) return { structure: '暂无 K 线', developing: '—', macd: '—', candle: '—' }
+  if (!bars.length)
+    return {
+      structure: '暂无 K 线',
+      developing: '—',
+      macd: '—',
+      candle: '—',
+      conclusion: { status: 'empty', structure: null, macd: '数据不足' },
+    }
   const pivots = calculateSegments(bars)
   const developing = calculateDevelopingStructure(bars, pivots)
   const state =
@@ -107,7 +135,7 @@ function analyze(
   const histogram = calculateMacd(bars)
     .histogram.slice(-3)
     .map((item) => item.value)
-  let macd = '数据不足'
+  let macd: MacdState = '数据不足'
   if (bars.length >= 20 && histogram.length === 3) {
     const [a, b, c] = histogram
     macd =
@@ -127,8 +155,8 @@ function analyze(
   for (let i = flags.length - 1; i >= 0; i--) {
     const f = flags[i]
     const markers = [
-      f.bullishEngulfing && '⏫',
-      f.bearishEngulfing && '⏬',
+      f.rawBullishEngulfing && '⏫',
+      f.rawBearishEngulfing && '⏬',
       f.longLowerShadow && '👆',
       f.longUpperShadow && '👇',
     ].filter(Boolean)
@@ -147,7 +175,24 @@ function analyze(
           })),
         )[signalIndex]
       : undefined
-  return { structure, structureKind, developing: state, macd, candle, candleVolume }
+  const conclusion: ConclusionAnalysis = {
+    status:
+      auto && ['行情不连续', '未开启采集或未同步', '连接断开，重连中'].includes(data.status)
+        ? 'error'
+        : developing.type === 'conflict'
+          ? 'conflict'
+          : (developing.type === 'signal' || developing.type === 'continuing') &&
+              developing.insufficientData
+            ? 'insufficient'
+            : 'ready',
+    structure:
+      developing.type === 'signal' || developing.type === 'continuing'
+        ? developing.structure
+        : null,
+    macd,
+    latestCandle: flags.at(-1),
+  }
+  return { structure, structureKind, developing: state, macd, candle, candleVolume, conclusion }
 }
 
 function Row({
@@ -158,6 +203,8 @@ function Row({
   feed,
   auto,
   revision,
+  opportunitiesOnly,
+  openingsOnly,
 }: {
   symbol: string
   name: string
@@ -166,13 +213,27 @@ function Row({
   feed: OpportunityFeed
   auto: boolean
   revision: number
+  opportunitiesOnly: boolean
+  openingsOnly: boolean
 }) {
   const five = usePeriod(symbol, 300, feed, auto, revision)
   const thirty = usePeriod(symbol, 1800, feed, auto, revision)
-  const a = useMemo(() => analyze(five), [five])
-  const b = useMemo(() => analyze(thirty, true), [thirty])
+  const a = useMemo(() => analyze(five, false, auto), [five, auto])
+  const b = useMemo(() => analyze(thirty, true, auto), [thirty, auto])
+  const conclusion = concludeOpportunity(b.conclusion, a.conclusion)
+  const opening =
+    conclusion.direction !== null && matchesFiveMinuteStructure(a.conclusion, conclusion.direction)
+  const visible = matchesOpportunityFilter(
+    conclusion.direction,
+    opening,
+    opportunitiesOnly,
+    openingsOnly,
+  )
   return (
-    <tr className={`group ${current ? 'bg-indigo-50/50' : 'bg-white hover:bg-slate-50/80'}`}>
+    <tr
+      hidden={!visible}
+      className={`group ${current ? 'bg-indigo-50/50' : 'bg-white hover:bg-slate-50/80'}`}
+    >
       <th
         scope="row"
         className={`sticky left-0 z-10 border-b border-r border-slate-200/80 p-0 text-left align-middle shadow-[3px_0_8px_-6px_rgba(15,23,42,0.22)] ${current ? 'bg-indigo-50' : 'bg-white group-hover:bg-slate-50'}`}
@@ -251,6 +312,14 @@ function Row({
             ))}
         </td>
       ))}
+      <td
+        className={`sticky right-0 z-10 border-b border-l border-slate-200 px-4 py-3 align-middle text-xs font-medium shadow-[-3px_0_8px_-6px_rgba(15,23,42,0.22)] ${current ? 'bg-indigo-50' : 'bg-white group-hover:bg-slate-50'} ${conclusion.direction === 'bullish' ? 'text-red-600' : conclusion.direction === 'bearish' ? 'text-green-700' : 'text-slate-500'}`}
+      >
+        {conclusion.label}
+        {conclusion.detail && (
+          <span className="mt-1 block font-normal text-slate-400">{conclusion.detail}</span>
+        )}
+      </td>
     </tr>
   )
 }
@@ -277,6 +346,8 @@ export default function OpportunityPanel({
   const [auto, setAuto] = useState(false)
   const [revision, setRevision] = useState(0)
   const [started, setStarted] = useState(false)
+  const [opportunitiesOnly, setOpportunitiesOnly] = useState(false)
+  const [openingsOnly, setOpeningsOnly] = useState(false)
   const list = lists.find((item) => item.id === activeListId)
   return (
     <aside
@@ -325,6 +396,20 @@ export default function OpportunityPanel({
           >
             刷新扫描
           </Button>
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+            <Checkbox
+              checked={opportunitiesOnly}
+              onCheckedChange={(checked) => setOpportunitiesOnly(checked === true)}
+            />
+            只看多空机会
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+            <Checkbox
+              checked={openingsOnly}
+              onCheckedChange={(checked) => setOpeningsOnly(checked === true)}
+            />
+            只看开仓机会
+          </label>
           <label className="ml-auto flex items-center gap-2 text-xs text-slate-600">
             <Switch
               checked={auto}
@@ -349,6 +434,7 @@ export default function OpportunityPanel({
             <col className="w-48" />
             <col className="w-28" />
             <col className="w-36" />
+            <col className="w-36" />
           </colgroup>
           <thead className="sticky top-0 z-20 bg-slate-50 text-xs text-slate-500">
             <tr>
@@ -372,6 +458,13 @@ export default function OpportunityPanel({
                 className="border-b border-l border-slate-200 px-4 pt-3 pb-2 text-[11px] font-semibold tracking-wide text-slate-700"
               >
                 5 分钟
+              </th>
+              <th
+                rowSpan={2}
+                scope="col"
+                className="sticky right-0 z-30 border-b border-l border-slate-200 bg-slate-50 px-4 align-middle text-xs font-medium text-slate-700 shadow-[-3px_0_8px_-6px_rgba(15,23,42,0.22)]"
+              >
+                结论
               </th>
             </tr>
             <tr>
@@ -407,6 +500,8 @@ export default function OpportunityPanel({
                   feed={feed}
                   auto={auto}
                   revision={revision}
+                  opportunitiesOnly={opportunitiesOnly}
+                  openingsOnly={openingsOnly}
                 />
               ))}
           </tbody>
