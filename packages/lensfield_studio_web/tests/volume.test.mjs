@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   calculateVolume,
+  classifyVolume,
   applyVolumeIndicator,
 } from '../src/components/chart-workspace/chart/indicators/volume.ts'
 import { normalizeKline } from '../src/features/chart-data/kline.ts'
@@ -59,6 +60,17 @@ test('80-bar average marks high and extreme volume with extreme taking precedenc
   assert.equal(extreme.color, '#ff5400')
   const repeated = calculateVolume([...history, candle(79, 10, 11, 200), candle(80, 10, 11, 200)])
   assert.equal(repeated.at(-1).color, '#eab308')
+})
+
+test('volume classification stays aligned with the signal bar, including insufficient data', () => {
+  const history = Array.from({ length: 79 }, (_, i) => candle(i, 10, 11, 100))
+  const bars = [...history, candle(79, 10, 11, 150), candle(80, 10, 11, 500), candle(81, 10, 11, 100)]
+  const levels = classifyVolume(bars)
+  assert.equal(levels[78], 'unavailable')
+  assert.equal(levels[79], 'high')
+  assert.equal(levels[80], 'extreme')
+  assert.equal(levels[81], 'normal')
+  assert.equal(classifyVolume([...history, candle(79, 10, 11, undefined)])[79], 'unavailable')
 })
 
 test('the previous volume is compared with the current threshold, including the equality boundary', () => {

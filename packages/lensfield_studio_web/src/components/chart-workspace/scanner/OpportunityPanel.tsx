@@ -1,4 +1,5 @@
 import { Button, Select, Switch } from '@radix-ui/themes'
+import { CheckCircledIcon, CrossCircledIcon } from '@radix-ui/react-icons'
 import { useEffect, useMemo, useState } from 'react'
 import { mergeCandles } from '../market'
 import { contractLabel } from '../watchlists'
@@ -8,6 +9,8 @@ import { formatStructureLabel } from '../chart/indicators/segment/structure'
 import { calculateDevelopingStructure } from '../chart/indicators/segment/developing-structure'
 import { calculateMacd } from '../chart/indicators/macd'
 import { calculateCandleSignalFlags } from '../chart/indicators/candle-signals'
+import { classifyVolume } from '../chart/indicators/volume'
+import type { VolumeLevel } from '../chart/indicators/volume'
 
 type PeriodData = {
   history: KlineChartData[]
@@ -65,7 +68,17 @@ function usePeriod(
   return data
 }
 
-function analyze(data: PeriodData) {
+function analyze(
+  data: PeriodData,
+  includeVolume = false,
+): {
+  structure: string
+  structureKind?: 1 | -1
+  developing: string
+  macd: string
+  candle: string
+  candleVolume?: VolumeLevel
+} {
   if (!data.loaded)
     return { structure: '加载中…', developing: '加载中…', macd: '加载中…', candle: '加载中…' }
   if (data.error) return { structure: data.error, developing: '—', macd: '—', candle: '—' }
@@ -110,6 +123,7 @@ function analyze(data: PeriodData) {
   }
   const flags = calculateCandleSignalFlags(bars)
   let candle = '暂无'
+  let signalIndex: number | undefined
   for (let i = flags.length - 1; i >= 0; i--) {
     const f = flags[i]
     const markers = [
@@ -120,10 +134,20 @@ function analyze(data: PeriodData) {
     ].filter(Boolean)
     if (markers.length) {
       candle = `${markers.join(' ')} · ${flags.length - 1 - i} 根前`
+      signalIndex = i
       break
     }
   }
-  return { structure, structureKind, developing: state, macd, candle }
+  const candleVolume =
+    includeVolume && signalIndex !== undefined
+      ? classifyVolume(
+          bars.map(({ volume, ...bar }) => ({
+            ...bar,
+            customValues: volume === undefined ? bar.customValues : { ...bar.customValues, volume },
+          })),
+        )[signalIndex]
+      : undefined
+  return { structure, structureKind, developing: state, macd, candle, candleVolume }
 }
 
 function Row({
@@ -146,7 +170,7 @@ function Row({
   const five = usePeriod(symbol, 300, feed, auto, revision)
   const thirty = usePeriod(symbol, 1800, feed, auto, revision)
   const a = useMemo(() => analyze(five), [five])
-  const b = useMemo(() => analyze(thirty), [thirty])
+  const b = useMemo(() => analyze(thirty, true), [thirty])
   return (
     <tr className={`group ${current ? 'bg-indigo-50/50' : 'bg-white hover:bg-slate-50/80'}`}>
       <th
@@ -192,17 +216,39 @@ function Row({
         { text: b.developing },
         { text: b.structure, kind: b.structureKind },
         { text: b.macd },
-        { text: b.candle },
+        { text: b.candle, volume: b.candleVolume },
         { text: a.developing },
         { text: a.structure, kind: a.structureKind },
         { text: a.macd },
         { text: a.candle },
-      ].map(({ text, kind }, index) => (
+      ].map(({ text, kind, volume }, index) => (
         <td
           key={index}
           className={`border-b border-slate-100 px-4 py-3 align-middle text-xs leading-5 wrap-break-word ${index === 4 ? 'border-l border-l-slate-200/80' : ''} ${kind === -1 ? 'font-medium text-red-600' : kind === 1 ? 'font-medium text-green-700' : 'text-slate-600'}`}
         >
           {text}
+          {volume !== undefined &&
+            (volume === 'unavailable' ? (
+              <span
+                className="ml-1.5 text-slate-400"
+                title="成交量数据不足"
+                aria-label="成交量数据不足"
+              >
+                —
+              </span>
+            ) : volume === 'high' || volume === 'extreme' ? (
+              <CheckCircledIcon
+                className="ml-1.5 inline-block align-[-2px] text-green-600"
+                aria-label={volume === 'high' ? '放量' : '天量'}
+                role="img"
+              />
+            ) : (
+              <CrossCircledIcon
+                className="ml-1.5 inline-block align-[-2px] text-red-600"
+                aria-label="未放量"
+                role="img"
+              />
+            ))}
         </td>
       ))}
     </tr>
