@@ -148,23 +148,45 @@ function Row({
   const a = useMemo(() => analyze(five), [five])
   const b = useMemo(() => analyze(thirty), [thirty])
   return (
-    <tr className={current ? 'bg-indigo-50/70' : 'hover:bg-slate-50'}>
+    <tr className={`group ${current ? 'bg-indigo-50/50' : 'bg-white hover:bg-slate-50/80'}`}>
       <th
         scope="row"
-        className="sticky left-0 z-10 border-b border-slate-100 bg-white px-3 py-3 text-left align-top"
+        className={`sticky left-0 z-10 border-b border-r border-slate-200/80 p-0 text-left align-middle shadow-[3px_0_8px_-6px_rgba(15,23,42,0.22)] ${current ? 'bg-indigo-50' : 'bg-white group-hover:bg-slate-50'}`}
       >
         <button
           type="button"
           onClick={() => onSelect(symbol)}
           aria-current={current ? 'true' : undefined}
-          className="text-left font-medium text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-600"
+          className={`relative flex min-h-16 w-full items-center gap-2 px-4 py-2.5 text-left focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 ${current ? 'text-indigo-800' : 'text-slate-800 hover:text-indigo-700'}`}
         >
-          <span className="block">{name}</span>
-          <span className="block text-xs font-normal text-slate-400">{contractLabel(symbol)}</span>
+          {current && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-y-2 left-0 w-0.5 rounded-r bg-indigo-500"
+            />
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-semibold" title={name}>
+              {name}
+            </span>
+            <span className="mt-1 block truncate font-mono text-[11px] font-normal tracking-wide text-slate-400">
+              {contractLabel(symbol)}
+            </span>
+            {auto && (
+              <span
+                className="mt-1 block truncate text-[10px] font-normal text-slate-400"
+                title={five.status}
+              >
+                {five.status}
+              </span>
+            )}
+          </span>
+          {current && (
+            <span className="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-medium text-indigo-600">
+              当前
+            </span>
+          )}
         </button>
-        {auto && (
-          <span className="mt-1 block text-[10px] font-normal text-slate-400">{five.status}</span>
-        )}
       </th>
       {[
         { text: b.developing },
@@ -178,7 +200,7 @@ function Row({
       ].map(({ text, kind }, index) => (
         <td
           key={index}
-          className={`border-b border-slate-100 px-3 py-3 align-top text-xs leading-5 ${kind === -1 ? 'text-red-600' : kind === 1 ? 'text-green-700' : 'text-slate-600'}`}
+          className={`border-b border-slate-100 px-4 py-3 align-middle text-xs leading-5 wrap-break-word ${index === 4 ? 'border-l border-l-slate-200/80' : ''} ${kind === -1 ? 'font-medium text-red-600' : kind === 1 ? 'font-medium text-green-700' : 'text-slate-600'}`}
         >
           {text}
         </td>
@@ -270,21 +292,58 @@ export default function OpportunityPanel({
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-auto">
-        <table className="w-full min-w-[1240px] table-fixed text-left text-sm">
+        <table className="w-full min-w-325 table-fixed border-separate border-spacing-0 text-left text-sm">
+          <colgroup>
+            <col className="w-36" />
+            <col className="w-40" />
+            <col className="w-48" />
+            <col className="w-28" />
+            <col className="w-36" />
+            <col className="w-40" />
+            <col className="w-48" />
+            <col className="w-28" />
+            <col className="w-36" />
+          </colgroup>
           <thead className="sticky top-0 z-20 bg-slate-50 text-xs text-slate-500">
             <tr>
+              <th
+                rowSpan={2}
+                scope="col"
+                className="sticky left-0 z-30 border-r border-b border-slate-200 bg-slate-50 px-4 align-middle font-medium shadow-[3px_0_8px_-6px_rgba(15,23,42,0.22)]"
+              >
+                合约
+              </th>
+              <th
+                colSpan={4}
+                scope="colgroup"
+                className="border-b border-slate-200 px-4 pt-3 pb-2 text-[11px] font-semibold tracking-wide text-slate-700"
+              >
+                30 分钟
+              </th>
+              <th
+                colSpan={4}
+                scope="colgroup"
+                className="border-b border-l border-slate-200 px-4 pt-3 pb-2 text-[11px] font-semibold tracking-wide text-slate-700"
+              >
+                5 分钟
+              </th>
+            </tr>
+            <tr>
               {[
-                '合约',
-                '30F 构筑段',
-                '30F 最新结构',
-                '30F MACD',
-                '30F 包含 / 影线',
-                '5F 构筑段',
-                '5F 最新结构',
-                '5F MACD',
-                '5F 包含 / 影线',
-              ].map((title) => (
-                <th key={title} className="border-b border-slate-200 px-3 py-2 font-medium">
+                '构筑段',
+                '最新结构',
+                'MACD',
+                '包含 / 影线',
+                '构筑段',
+                '最新结构',
+                'MACD',
+                '包含 / 影线',
+              ].map((title, index) => (
+                <th
+                  key={`${index}-${title}`}
+                  scope="col"
+                  className={`border-b border-slate-200 px-4 py-2 font-normal whitespace-nowrap ${index === 4 ? 'border-l border-l-slate-200' : ''}`}
+                >
                   {title}
                 </th>
               ))}
