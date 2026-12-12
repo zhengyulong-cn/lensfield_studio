@@ -23,7 +23,6 @@ export function applyIndicatorLine(
           HistogramSeries,
           {
             color: line.color,
-            title: line.label,
             priceLineVisible: false,
             lastValueVisible: false,
           },
@@ -34,7 +33,6 @@ export function applyIndicatorLine(
           {
             color: line.color,
             lineWidth: 1,
-            title: line.label,
             priceLineVisible: false,
             lastValueVisible: false,
             crosshairMarkerVisible: false,
