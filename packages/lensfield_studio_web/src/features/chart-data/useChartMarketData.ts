@@ -1,20 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import type { UTCTimestamp } from 'lightweight-charts'
 import { contractRef } from '../../components/chart-workspace/watchlists'
+import { normalizeKline } from './kline'
+import type { ApiKline } from './kline'
 import type {
   ChartMarketData,
   KlineChartData,
   LiveCandle,
 } from '../../components/chart-workspace/types'
-
-type ApiKline = {
-  date_time: string
-  open: number | string
-  high: number | string
-  low: number | string
-  close: number | string
-}
 
 async function fetchKlines(
   symbol: string,
@@ -31,13 +24,8 @@ async function fetchKlines(
   const rows: ApiKline[] = await response.json()
   const byTime = new Map<number, KlineChartData>()
   for (const row of rows) {
-    const time = Math.floor(Date.parse(row.date_time) / 1000)
-    const open = Number(row.open),
-      high = Number(row.high),
-      low = Number(row.low),
-      close = Number(row.close)
-    if ([time, open, high, low, close].every(Number.isFinite))
-      byTime.set(time, { time: time as UTCTimestamp, open, high, low, close })
+    const candle = normalizeKline(row)
+    if (candle) byTime.set(Number(candle.time), candle)
   }
   return [...byTime.entries()].sort(([a], [b]) => a - b).map(([, candle]) => candle)
 }
@@ -89,13 +77,8 @@ export function useChartMarketData(symbol: string, interval: number): ChartMarke
         }
         if (message.type === 'kline') {
           const row = message.data
-          const candle = {
-            time: Math.floor(Date.parse(row.date_time) / 1000) as UTCTimestamp,
-            open: Number(row.open),
-            high: Number(row.high),
-            low: Number(row.low),
-            close: Number(row.close),
-          }
+          const candle = normalizeKline(row)
+          if (!candle) return
           const bucketStart =
             typeof row.bucket_start === 'string'
               ? Math.floor(Date.parse(row.bucket_start) / 1000)

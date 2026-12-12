@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calculatePivotTolerance } from '../src/components/chart-workspace/chart/indicators/segment.ts'
+import { calculatePivotTolerance } from '../src/components/chart-workspace/chart/indicators/segment/segment.ts'
 
 test('pivot tolerance uses exactly 80 bodies and sample standard deviation', () => {
   const bodies = [999, ...Array(79).fill(0), 15]

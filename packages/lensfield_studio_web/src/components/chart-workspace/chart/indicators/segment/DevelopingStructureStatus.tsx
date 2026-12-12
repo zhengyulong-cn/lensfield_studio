@@ -1,8 +1,8 @@
 ﻿import { useMemo } from 'react'
 import type { CandlestickData, Time } from 'lightweight-charts'
-import { calculateDevelopingStructure } from './indicators/developing-structure'
-import { calculateSegments } from './indicators/segment'
-import { formatStructureLabel } from './indicators/structure'
+import { calculateDevelopingStructure } from './developing-structure'
+import { calculateSegments } from './segment'
+import { formatStructureLabel } from './structure'
 
 export default function DevelopingStructureStatus({ data }: { data: CandlestickData<Time>[] }) {
   const status = useMemo(() => calculateDevelopingStructure(data, calculateSegments(data)), [data])

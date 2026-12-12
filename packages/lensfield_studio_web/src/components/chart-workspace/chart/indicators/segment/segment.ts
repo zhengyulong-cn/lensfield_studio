@@ -1,5 +1,5 @@
 import type { CandlestickData, Time } from 'lightweight-charts'
-import { calculateEma } from './ema.ts'
+import { calculateEma } from '../ema.ts'
 
 type Candle = CandlestickData<Time>
 

@@ -1,4 +1,6 @@
-import type { CandlestickData, SeriesMarker, Time } from 'lightweight-charts'
+import { createSeriesMarkers } from 'lightweight-charts'
+import type { CandlestickData, ISeriesApi, SeriesMarker, Time } from 'lightweight-charts'
+import type { IndicatorHandle } from './chart'
 
 export type CandleSignalFlags = {
   rawBullishEngulfing: boolean
@@ -90,4 +92,19 @@ export function calculateCandleSignals(bars: CandlestickData<Time>[]): SeriesMar
       })
   }
   return markers
+}
+
+/** Attach candle markers and keep them synchronized with the source series. */
+export function applyCandleSignalsIndicator(source: ISeriesApi<'Candlestick'>): IndicatorHandle {
+  const markers = createSeriesMarkers(source, [])
+  const update = () =>
+    markers.setMarkers(calculateCandleSignals(source.data().filter((bar) => 'close' in bar)))
+  source.subscribeDataChanged(update)
+  update()
+  return {
+    dispose: () => {
+      source.unsubscribeDataChanged(update)
+      markers.detach()
+    },
+  }
 }

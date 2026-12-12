@@ -2,7 +2,9 @@ import { HistogramSeries, LineSeries } from 'lightweight-charts'
 import type { IChartApi, ISeriesApi } from 'lightweight-charts'
 import { indicators } from './index'
 import type { IndicatorLine } from './index'
-import { applySegmentIndicator } from './segment-chart'
+import { applySegmentIndicator } from './segment/segment-chart'
+import { applyCandleSignalsIndicator } from './candle-signals'
+import { applyVolumeIndicator } from './volume'
 
 export type IndicatorHandle = {
   dispose: () => void
@@ -68,8 +70,16 @@ export function updateIndicators(
   }
   for (const indicator of indicators) {
     if (!active.has(indicator.id) || handles.has(indicator.id)) continue
-    if (indicator.kind === 'segment' || indicator.kind === 'signals') {
-      handles.set(indicator.id, applySegmentIndicator(chart, source, indicator.kind))
+    if (indicator.kind === 'segment') {
+      handles.set(indicator.id, applySegmentIndicator(chart, source))
+      continue
+    }
+    if (indicator.kind === 'signals') {
+      handles.set(indicator.id, applyCandleSignalsIndicator(source))
+      continue
+    }
+    if (indicator.kind === 'volume') {
+      handles.set(indicator.id, applyVolumeIndicator(chart, source))
       continue
     }
     const paneIndex = indicator.placement === 'pane' ? chart.panes().length : 0

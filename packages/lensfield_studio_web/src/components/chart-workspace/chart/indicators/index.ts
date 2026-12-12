@@ -16,11 +16,19 @@ export type Indicator = {
   description: string
   placement: 'overlay' | 'pane'
   lines: IndicatorLine[]
-  kind?: 'segment' | 'signals'
+  kind?: 'segment' | 'signals' | 'volume'
 }
 
 /** Add new indicator definitions here to make them available in the toolbar. */
 export const indicators: Indicator[] = [
+  {
+    id: 'volume',
+    label: '成交量',
+    description: '主图叠加 · 独立刻度',
+    placement: 'overlay',
+    kind: 'volume',
+    lines: [],
+  },
   {
     id: 'segment',
     label: '线段',

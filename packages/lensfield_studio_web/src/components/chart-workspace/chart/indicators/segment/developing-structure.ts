@@ -1,5 +1,5 @@
 import type { CandlestickData, Time } from 'lightweight-charts'
-import { calculateCandleSignalFlags } from './candle-signals.ts'
+import { calculateCandleSignalFlags } from '../candle-signals.ts'
 import { calculatePivotTolerance, createPivot, MINIMUM_DISTANCE } from './segment.ts'
 import type { DevelopingSegment, SegmentPivot } from './segment.ts'
 import { matchStructure } from './structure.ts'

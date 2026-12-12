@@ -5,7 +5,7 @@ import {
   compareZones,
   formatStructureLabel,
   matchStructure,
-} from '../src/components/chart-workspace/chart/indicators/structure.ts'
+} from '../src/components/chart-workspace/chart/indicators/segment/structure.ts'
 
 const ranges = [
   [

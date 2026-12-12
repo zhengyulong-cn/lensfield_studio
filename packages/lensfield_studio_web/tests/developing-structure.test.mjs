@@ -1,7 +1,7 @@
 ﻿import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calculateCandleSignalFlags } from '../src/components/chart-workspace/chart/indicators/candle-signals.ts'
-import { calculateDevelopingStructure } from '../src/components/chart-workspace/chart/indicators/developing-structure.ts'
+import { calculateDevelopingStructure } from '../src/components/chart-workspace/chart/indicators/segment/developing-structure.ts'
 
 const bar = (time, open, high, low, close) => ({ time, open, high, low, close })
 const pivot = (kind, index, price) => ({ kind, index, price, lower: price - 1, upper: price + 1 })

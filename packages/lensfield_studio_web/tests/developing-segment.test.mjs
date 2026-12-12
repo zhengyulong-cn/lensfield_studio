@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calculateDevelopingSegment } from '../src/components/chart-workspace/chart/indicators/segment.ts'
+import { calculateDevelopingSegment } from '../src/components/chart-workspace/chart/indicators/segment/segment.ts'
 
 function candles(count, lastClose) {
   return Array.from({ length: count }, (_, index) => ({

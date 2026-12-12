@@ -1,4 +1,3 @@
-import { createSeriesMarkers } from 'lightweight-charts'
 import type {
   CandlestickData,
   IChartApi,
@@ -11,12 +10,11 @@ import type {
 import { calculateConfirmedPoints, calculateSegments } from './segment'
 import { calculateDevelopingStructure } from './developing-structure'
 import type { DevelopingStructureStatus } from './developing-structure'
-import { calculateCandleSignals } from './candle-signals'
 import { calculateStructures } from './structure'
 import { drawStructureLabels } from './structure-chart'
 import type { ConfirmedPoint, SegmentPivot } from './segment'
 import type { StructureSignal } from './structure'
-import type { IndicatorHandle } from './chart'
+import type { IndicatorHandle } from '../chart'
 
 class SegmentPrimitive implements ISeriesPrimitive<Time> {
   private bars: CandlestickData<Time>[] = []
@@ -140,26 +138,20 @@ class SegmentPrimitive implements ISeriesPrimitive<Time> {
 export function applySegmentIndicator(
   chart: IChartApi,
   source: ISeriesApi<'Candlestick'>,
-  mode: 'segment' | 'signals',
 ): IndicatorHandle {
-  const primitive = mode === 'segment' ? new SegmentPrimitive(chart, source) : null
-  const markerPlugin = mode === 'signals' ? createSeriesMarkers(source, []) : null
-  if (primitive) source.attachPrimitive(primitive)
+  const primitive = new SegmentPrimitive(chart, source)
+  source.attachPrimitive(primitive)
   const update = () => {
     const bars = source.data().filter((bar) => 'close' in bar)
-    if (primitive) {
-      const confirmedPoints = calculateConfirmedPoints(bars)
-      primitive.setData(bars, calculateSegments(bars, confirmedPoints), confirmedPoints)
-    }
-    if (markerPlugin) markerPlugin.setMarkers(calculateCandleSignals(bars))
+    const confirmedPoints = calculateConfirmedPoints(bars)
+    primitive.setData(bars, calculateSegments(bars, confirmedPoints), confirmedPoints)
   }
   source.subscribeDataChanged(update)
   update()
   return {
     dispose: () => {
       source.unsubscribeDataChanged(update)
-      if (primitive) source.detachPrimitive(primitive)
-      markerPlugin?.detach()
+      source.detachPrimitive(primitive)
     },
   }
 }

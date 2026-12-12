@@ -3,9 +3,9 @@ import type { CandlestickData, IChartApi, ISeriesApi, Logical, Time } from 'ligh
 import { useEffect, useRef, useState } from 'react'
 import { updateIndicators } from './indicators/chart'
 import type { IndicatorHandles } from './indicators/chart'
-import DevelopingStructureStatus from './DevelopingStructureStatus'
+import DevelopingStructureStatus from './indicators/segment/DevelopingStructureStatus'
 
-export type KlineChartData = CandlestickData<Time>
+export type KlineChartData = CandlestickData<Time> & { volume?: number }
 
 type KlineChartProps = {
   data: KlineChartData[]
@@ -112,7 +112,13 @@ export default function KlineChart({
   }, [])
 
   useEffect(() => {
-    seriesRef.current?.setData(data)
+    seriesRef.current?.setData(
+      data.map(({ volume, ...candle }) => ({
+        ...candle,
+        customValues:
+          volume === undefined ? candle.customValues : { ...candle.customValues, volume },
+      })),
+    )
     if (data.length && !fittedRef.current) {
       chartRef.current?.timeScale().setVisibleLogicalRange({
         from: Math.max(0, data.length - 200) - 0.5,
