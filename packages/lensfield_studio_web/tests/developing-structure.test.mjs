@@ -116,12 +116,12 @@ test('continuous raw engulfing remains available after marker filtering', () => 
 test('potential reversal compares the signal candle with the two prior highs and lows', () => {
   const bars = Array.from({ length: 80 }, (_, i) => bar(i, 100, 100, 100, 100))
   bars.push(bar(80, 90, 90, 89, 89), bar(81, 89, 91, 89, 91))
-  const pivots = [pivot(1, 20, 100), pivot(-1, 30, 80), pivot(1, 40, 120), pivot(-1, 60, 90)]
+  const pivots = [pivot(-1, 10, 70), pivot(1, 20, 100), pivot(-1, 30, 80), pivot(1, 40, 120), pivot(-1, 60, 90)]
   const result = calculateDevelopingStructure(bars, pivots)
   assert.equal(result.type, 'signal')
   assert.equal(result.insufficientData, false)
   assert.equal(result.structure?.index, 81)
-  assert.equal(result.structure?.pattern, 3)
+  assert.equal(result.structure?.pattern, 1)
 })
 
 test('continuation keeps the original endpoint when the signal extreme does not exceed it', () => {
@@ -226,11 +226,31 @@ test('long lower and upper shadows follow the same continuation rules as engulfi
 test('a near potential reversal keeps the old line while evaluating the signal candle', () => {
   const bars = Array.from({ length: 80 }, (_, i) => bar(i, 100, 100, 100, 100))
   bars.push(bar(80, 101, 101, 100, 100), bar(81, 100, 102, 100, 102))
-  const pivots = [pivot(1, 30, 110), pivot(-1, 40, 80), pivot(1, 50, 130), pivot(-1, 79, 90)]
+  const pivots = [pivot(-1, 20, 70), pivot(1, 30, 110), pivot(-1, 40, 80), pivot(1, 50, 130), pivot(-1, 79, 90)]
   const result = calculateDevelopingStructure(bars, pivots)
   assert.equal(result.type, 'signal')
   assert.equal(result.direction, 'down')
-  assert.equal(result.segment.to, pivots[3])
+  assert.equal(result.segment.to, pivots[4])
   assert.equal(result.structure?.index, 81)
   assert.equal(result.structure?.pattern, 1)
+})
+
+test('potential reversal replaces the previous endpoint instead of counting it twice', () => {
+  for (const kind of [-1, 1]) {
+    const bars = Array.from({ length: 80 }, (_, i) => bar(i, 100, 100, 100, 100))
+    if (kind === -1) bars.push(bar(80, 91, 91, 90, 90), bar(81, 90, 92, 90, 92))
+    else bars.push(bar(80, 109, 110, 109, 110), bar(81, 110, 110, 108, 108))
+    const reflect = (price) => kind === -1 ? price : 200 - price
+    const pivots = [
+      pivot(kind, 10, reflect(80)), pivot(-kind, 20, reflect(100)),
+      pivot(kind, 30, reflect(100)), pivot(-kind, 40, reflect(120)),
+      pivot(kind, 79, reflect(70)),
+    ]
+    const result = calculateDevelopingStructure(bars, pivots)
+    assert.equal(result.type, 'signal')
+    assert.equal(result.direction, kind === -1 ? 'down' : 'up')
+    assert.equal(result.segment.to, pivots.at(-1))
+    assert.equal(result.insufficientData, false)
+    assert.equal(result.structure, null)
+  }
 })

@@ -106,7 +106,11 @@ export function calculateDevelopingStructure(
     bars.map((item) => Math.abs(item.close - item.open)),
     index,
   )
-  const history = pivots.filter((pivot) => pivot.index < index)
+  // A reversal extending the existing segment replaces its confirmed endpoint.
+  // Do not count that endpoint as a separate H/L when evaluating the candidate.
+  const history = pivots.filter(
+    (pivot) => pivot.index < index && (!extendsPrevious || pivot !== last),
+  )
   const recentHighs = history.filter((pivot) => pivot.kind === 1).slice(-2)
   const recentLows = history.filter((pivot) => pivot.kind === -1).slice(-2)
   const insufficientData =

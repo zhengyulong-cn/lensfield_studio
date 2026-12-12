@@ -9,7 +9,7 @@ import type {
   LiveCandle,
 } from '../../components/chart-workspace/types'
 
-async function fetchKlines(
+export async function fetchKlines(
   symbol: string,
   interval: number,
   signal: AbortSignal,

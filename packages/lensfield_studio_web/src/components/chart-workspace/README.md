@@ -23,16 +23,17 @@ chart-workspace/
 
 入口导出 `ChartWorkspaceProps` 和数据类型，主要属性如下：
 
-| 属性 | 作用 |
-| --- | --- |
-| `symbol`、`onSymbolChange` | 所有子图共享的当前合约及切换回调 |
-| `layout`、`onLayoutAction` | 布局、子图周期、指标和当前选中子图及其更新回调 |
-| `contracts` | 合约数组及加载、错误、重试状态 |
-| `markets[period].history` | 当前合约、对应周期的历史 K 线，周期单位为秒 |
-| `markets[period].live` | 实时 K 线，以及可选的实时周期起始时间 |
-| `markets[period]` 的 `status`、`price`、`pending`、`fetching`、`error`、`retry` | 对应周期的行情显示状态与重试操作 |
-| `watchlists` | 自选列表、错误信息、变更操作和报价订阅 |
-| `scanSignals` | 根据自选列表 ID 返回扫描结果的异步函数 |
+| 属性                                                                            | 作用                                                              |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `symbol`、`onSymbolChange`                                                      | 所有子图共享的当前合约及切换回调                                  |
+| `layout`、`onLayoutAction`                                                      | 布局、子图周期、指标和当前选中子图及其更新回调                    |
+| `contracts`                                                                     | 合约数组及加载、错误、重试状态                                    |
+| `markets[period].history`                                                       | 当前合约、对应周期的历史 K 线，周期单位为秒                       |
+| `markets[period].live`                                                          | 实时 K 线，以及可选的实时周期起始时间                             |
+| `markets[period]` 的 `status`、`price`、`pending`、`fetching`、`error`、`retry` | 对应周期的行情显示状态与重试操作                                  |
+| `watchlists`                                                                    | 自选列表、错误信息、变更操作和报价订阅                            |
+| `scanSignals`                                                                   | 根据自选列表 ID 返回扫描结果的异步函数                            |
+| `opportunityFeed`                                                               | 按合约与周期订阅历史、实时 K 线，返回清理函数，供前端机会扫描使用 |
 
 `contracts.items` 的每一项为 `{ symbol, name }`，其中 `symbol` 是调用方定义的稳定标识，必须与 `symbol` 属性及自选列表中的标识一致。当前后端适配器使用 `[交易所, 合约代码]` 的 JSON 字符串作为标识；其他调用方也可以使用普通字符串。
 

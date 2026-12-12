@@ -7,9 +7,9 @@ export type StructureSignal = { kind: 1 | -1; index: number; price: number; patt
 /** Describe the exact matched relations, ordered from the oldest to the latest point. */
 export function formatStructureLabel(signal: StructureSignal): string {
   if (signal.pattern === 7) {
-    return signal.kind === 1 ? 'H1=H2 & H2=H3' : 'L1=L2 & L2=L3'
+    return signal.kind === 1 ? 'H1=H2 & H2=H3, 多头受阻' : 'L1=L2 & L2=L3, 空头受阻'
   }
-  if (signal.pattern === 5) return signal.kind === -1 ? 'L1=L2<L3' : 'H1=H2>H3'
+  if (signal.pattern === 5) return signal.kind === -1 ? 'L1=L2<L3, 空头受阻' : 'H1=H2>H3, 多头受阻'
   const forward = signal.kind === -1 ? '<' : '>'
   const backward = signal.kind === -1 ? '>' : '<'
   const relations = [

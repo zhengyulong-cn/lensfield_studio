@@ -97,7 +97,7 @@ test('all six patterns match for lows and their inverted mirrors for highs', () 
     ['L1=L2<L3 & H1<H2', 'H1=H2>H3 & L1>L2'],
     ['L1<L2=L3 & H1<H2', 'H1>H2=H3 & L1>L2'],
     ['L1<L2<L3 & H1=H2', 'H1>H2>H3 & L1=L2'],
-    ['L1=L2<L3', 'H1=H2>H3'],
+    ['L1=L2<L3, 空头受阻', 'H1=H2>H3, 多头受阻'],
     ['L1>L2<L3 & H1<H2', 'H1<H2>H3 & L1>L2'],
   ]
   for (let i = 0; i < ranges.length; i++) {
@@ -125,7 +125,7 @@ test('equal first pair is resistance for equal or reversed opposite zones', () =
       }
       const result = matchStructure(pivots)
       assert.equal(result.pattern, 5)
-      assert.equal(formatStructureLabel(result), kind === -1 ? 'L1=L2<L3' : 'H1=H2>H3')
+      assert.equal(formatStructureLabel(result), kind === -1 ? 'L1=L2<L3, 空头受阻' : 'H1=H2>H3, 多头受阻')
     }
     const directional = matchStructure(pivotsFor(1, kind))
     assert.equal(directional.pattern, 2)
@@ -153,7 +153,7 @@ test('three adjacent overlaps identify a triple rejection without requiring firs
     const result = matchStructure(pivots)
     assert.equal(compareZones(pivots[0], pivots[2]), 'less')
     assert.equal(result.pattern, 7)
-    assert.equal(formatStructureLabel(result), kind === 1 ? 'H1=H2 & H2=H3' : 'L1=L2 & L2=L3')
+    assert.equal(formatStructureLabel(result), kind === 1 ? 'H1=H2 & H2=H3, 多头受阻' : 'L1=L2 & L2=L3, 空头受阻')
     assert.equal(calculateStructures(pivots).length, 1)
     assert.equal(matchStructure(pivots.map((p, i) => (i === 1 ? { ...p, upper: null } : p))), null)
   }

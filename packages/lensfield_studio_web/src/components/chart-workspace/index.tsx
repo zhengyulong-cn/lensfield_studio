@@ -7,7 +7,13 @@ import Toolbar from './Toolbar'
 import WatchlistContextMenu from './watchlist/WatchlistContextMenu'
 import WatchlistNameDialog from './watchlist/WatchlistNameDialog'
 import SignalScannerDialog from './scanner/SignalScannerDialog'
-import type { ChartMarketData, ContractData, ScanSignals, WatchlistData } from './types'
+import type {
+  ChartMarketData,
+  ContractData,
+  OpportunityFeed,
+  ScanSignals,
+  WatchlistData,
+} from './types'
 import { layoutCounts } from './layout/layout'
 import type { LayoutAction, LayoutState } from './layout/layout'
 export type { ChartLayout, ChartPanel, LayoutAction, LayoutState } from './layout/layout'
@@ -34,6 +40,7 @@ export type ChartWorkspaceProps = {
   markets: Record<number, ChartMarketData>
   watchlists: WatchlistData
   scanSignals: ScanSignals
+  opportunityFeed: OpportunityFeed
 }
 
 export default function ChartWorkspace({
@@ -45,6 +52,7 @@ export default function ChartWorkspace({
   markets,
   watchlists,
   scanSignals,
+  opportunityFeed,
 }: ChartWorkspaceProps) {
   const contracts = contractData.items
   const visiblePanels = layout.panels.slice(0, layoutCounts[layout.layout])
@@ -141,6 +149,7 @@ export default function ChartWorkspace({
           }
           onRemove={(id, value) => void watchlists.change({ type: 'remove', id, symbol: value })}
           subscribeQuotes={watchlists.subscribeQuotes}
+          opportunityFeed={opportunityFeed}
           ordering={ordering}
           onReorder={async (id, movedSymbol, targetIndex) => {
             setOrdering(true)
