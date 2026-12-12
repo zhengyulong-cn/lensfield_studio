@@ -19,12 +19,12 @@ function fixture(lastKind, signalKind, edge) {
 
 for (const [lastKind, signal, edge, direction, type, replaces] of [
   [1, 'bear', 99, 'down', 'continuing', false],
-  [1, 'bull', 99, 'down', 'signal', false],
+  [1, 'bull', 99, 'up', 'continuing', true],
   [1, 'bear', 100, 'up', 'signal', true],
   [1, 'bear', 101, 'up', 'signal', true],
   [1, 'bull', 100, 'up', 'continuing', true],
   [-1, 'bull', 101, 'up', 'continuing', false],
-  [-1, 'bear', 101, 'up', 'signal', false],
+  [-1, 'bear', 101, 'down', 'continuing', true],
   [-1, 'bull', 100, 'down', 'signal', true],
   [-1, 'bull', 99, 'down', 'signal', true],
   [-1, 'bear', 100, 'down', 'continuing', true],
@@ -115,13 +115,112 @@ test('continuous raw engulfing remains available after marker filtering', () => 
 
 test('potential reversal compares the signal candle with the two prior highs and lows', () => {
   const bars = Array.from({ length: 80 }, (_, i) => bar(i, 100, 100, 100, 100))
-  bars.push(bar(80, 101, 101, 100, 100), bar(81, 100, 102, 100, 102))
-  const pivots = [pivot(-1, 30, 80), pivot(1, 40, 100), pivot(-1, 50, 90), pivot(1, 60, 120)]
+  bars.push(bar(80, 90, 90, 89, 89), bar(81, 89, 91, 89, 91))
+  const pivots = [pivot(1, 20, 100), pivot(-1, 30, 80), pivot(1, 40, 120), pivot(-1, 60, 90)]
   const result = calculateDevelopingStructure(bars, pivots)
   assert.equal(result.type, 'signal')
   assert.equal(result.insufficientData, false)
   assert.equal(result.structure?.index, 81)
-  assert.equal(result.structure?.pattern, 1)
+  assert.equal(result.structure?.pattern, 3)
+})
+
+test('continuation keeps the original endpoint when the signal extreme does not exceed it', () => {
+  for (const [lastKind, signal, edge] of [
+    [1, 'bull', 97],
+    [1, 'bull', 98],
+    [-1, 'bear', 103],
+    [-1, 'bear', 102],
+  ]) {
+    const { bars, pivots } = fixture(lastKind, signal, edge)
+    const result = calculateDevelopingStructure(bars, pivots)
+    assert.equal(result.type, 'continuing')
+    assert.equal(result.direction, lastKind === 1 ? 'up' : 'down')
+    assert.equal(result.segment.from, pivots[0])
+    assert.equal(result.segment.to, pivots[1])
+    assert.equal(result.segment.replacesLastSegment, true)
+  }
+})
+
+test('continuation matches structures at the actual start, excluding later endpoints', () => {
+  const base = Array.from({ length: 10 }, (_, i) => bar(i, 100, 101, 99, 100))
+  const upBars = [...base, bar(10, 110, 110, 109, 109), bar(11, 109, 111, 109, 111)]
+  const upPivots = [
+    pivot(-1, 1, 80),
+    pivot(1, 2, 100),
+    pivot(-1, 3, 90),
+    pivot(1, 4, 120),
+    pivot(-1, 5, 100),
+    pivot(1, 6, 110),
+  ]
+  const up = calculateDevelopingStructure(upBars, upPivots)
+  assert.equal(up.type, 'continuing')
+  assert.equal(up.direction, 'up')
+  assert.equal(up.segment.from, upPivots[4])
+  assert.deepEqual(up.structure, { kind: -1, index: 5, price: 100, pattern: 1 })
+  assert.equal(up.insufficientData, false)
+
+  const downBars = [...base, bar(10, 91, 92, 91, 92), bar(11, 91, 91, 89, 89)]
+  const downPivots = [
+    pivot(1, 1, 140),
+    pivot(-1, 2, 90),
+    pivot(1, 3, 120),
+    pivot(-1, 4, 80),
+    pivot(1, 5, 100),
+    pivot(-1, 6, 90),
+  ]
+  const down = calculateDevelopingStructure(downBars, downPivots)
+  assert.equal(down.type, 'continuing')
+  assert.equal(down.direction, 'down')
+  assert.equal(down.segment.from, downPivots[4])
+  assert.deepEqual(down.structure, { kind: 1, index: 5, price: 100, pattern: 1 })
+  assert.equal(down.insufficientData, false)
+})
+
+test('a new opposite continuation evaluates the last pivot as its starting point', () => {
+  const base = Array.from({ length: 10 }, (_, i) => bar(i, 100, 101, 99, 100))
+  const bars = [...base, bar(10, 109, 110, 109, 110), bar(11, 109, 109, 107, 107)]
+  const pivots = [
+    pivot(1, 1, 140),
+    pivot(-1, 2, 100),
+    pivot(1, 3, 120),
+    pivot(-1, 4, 90),
+    pivot(1, 5, 110),
+    pivot(-1, 6, 80),
+    pivot(1, 7, 100),
+  ]
+  const result = calculateDevelopingStructure(bars, pivots)
+  // The bearish candle must stay below the final H.
+  bars[10] = bar(10, 99, 100, 99, 100)
+  bars[11] = bar(11, 99, 99, 97, 97)
+  const continuation = calculateDevelopingStructure(bars, pivots)
+  assert.equal(result.type, 'signal')
+  assert.equal(continuation.type, 'continuing')
+  assert.equal(continuation.segment.from, pivots[6])
+  assert.deepEqual(continuation.structure, { kind: 1, index: 7, price: 100, pattern: 1 })
+})
+
+test('continuation reports missing history and can identify triple rejection without opposite zones', () => {
+  const { bars, pivots } = fixture(1, 'bull', 99)
+  assert.equal(calculateDevelopingStructure(bars, pivots).insufficientData, true)
+  const same = [pivot(-1, 0, 80), pivot(-1, 1, 81), pivot(-1, 2, 82)]
+  const result = calculateDevelopingStructure(bars, [...same, pivots[1]])
+  assert.equal(result.type, 'continuing')
+  assert.equal(result.structure?.pattern, 7)
+  assert.equal(result.insufficientData, false)
+})
+
+test('long lower and upper shadows follow the same continuation rules as engulfing signals', () => {
+  const history = Array.from({ length: 149 }, (_, index) => bar(index, 100, 101, 100, 101))
+  const upPivots = [pivot(-1, 130, 80), pivot(1, 140, 100)]
+  const up = calculateDevelopingStructure([...history, bar(149, 100, 101, 95, 100)], upPivots)
+  assert.equal(up.type, 'continuing')
+  assert.equal(up.direction, 'up')
+  assert.deepEqual(up.segment.to, { index: 149, price: 101 })
+  const downPivots = [pivot(1, 130, 120), pivot(-1, 140, 100)]
+  const down = calculateDevelopingStructure([...history, bar(149, 100, 105, 100, 100)], downPivots)
+  assert.equal(down.type, 'continuing')
+  assert.equal(down.direction, 'down')
+  assert.equal(down.segment.to, downPivots[1])
 })
 
 test('a near potential reversal keeps the old line while evaluating the signal candle', () => {

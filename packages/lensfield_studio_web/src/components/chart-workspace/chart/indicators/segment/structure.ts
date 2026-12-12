@@ -9,6 +9,7 @@ export function formatStructureLabel(signal: StructureSignal): string {
   if (signal.pattern === 7) {
     return signal.kind === 1 ? 'H1=H2 & H2=H3' : 'L1=L2 & L2=L3'
   }
+  if (signal.pattern === 5) return signal.kind === -1 ? 'L1=L2<L3' : 'H1=H2>H3'
   const forward = signal.kind === -1 ? '<' : '>'
   const backward = signal.kind === -1 ? '>' : '<'
   const relations = [
@@ -34,7 +35,7 @@ export function compareZones(left: Zone, right: Zone): ZoneRelation | null {
   return 'equal'
 }
 
-/** The six stated patterns; mirror less/greater for bearish structures. */
+/** Match directional structures and resistance, mirrored for highs and lows. */
 export function matchStructure(pivots: SegmentPivot[]): StructureSignal | null {
   const current = pivots.at(-1)
   if (!current) return null
@@ -51,18 +52,20 @@ export function matchStructure(pivots: SegmentPivot[]): StructureSignal | null {
   if (!r1 || !r2 || !r3) return null
   const forward: ZoneRelation = current.kind === -1 ? 'less' : 'greater'
   const backward: ZoneRelation = current.kind === -1 ? 'greater' : 'less'
-  const patterns: [ZoneRelation, ZoneRelation, ZoneRelation][] = [
-    [forward, forward, forward],
-    ['equal', forward, forward],
-    [forward, 'equal', forward],
-    [forward, forward, 'equal'],
-    ['equal', forward, 'equal'],
-    [backward, forward, forward],
+  if (r1 === 'equal' && r2 === forward && r3 !== forward) {
+    return { kind: current.kind, index: current.index, price: current.price, pattern: 5 }
+  }
+  const patterns: [number, ZoneRelation, ZoneRelation, ZoneRelation][] = [
+    [1, forward, forward, forward],
+    [2, 'equal', forward, forward],
+    [3, forward, 'equal', forward],
+    [4, forward, forward, 'equal'],
+    [6, backward, forward, forward],
   ]
-  const pattern = patterns.findIndex(([a, b, c]) => a === r1 && b === r2 && c === r3)
-  return pattern < 0
+  const pattern = patterns.find(([, a, b, c]) => a === r1 && b === r2 && c === r3)
+  return !pattern
     ? null
-    : { kind: current.kind, index: current.index, price: current.price, pattern: pattern + 1 }
+    : { kind: current.kind, index: current.index, price: current.price, pattern: pattern[0] }
 }
 
 /** Evaluate each confirmed pivot using only pivots at or before it. */

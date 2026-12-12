@@ -12,14 +12,12 @@ export default function DevelopingStructureStatus({ data }: { data: CandlestickD
   else {
     const direction = status.direction === 'up' ? '上涨' : '下跌'
     detail = `构筑${direction}段${status.type === 'signal' ? '潜在反转' : '延续'}`
-    if (status.type === 'signal') {
-      const structure = status.structure
-        ? formatStructureLabel(status.structure)
-        : status.insufficientData
-          ? '历史数据不足'
-          : '没有结构'
-      detail += ` · ${structure}`
-    }
+    const structure = status.structure
+      ? formatStructureLabel(status.structure)
+      : status.insufficientData
+        ? '历史数据不足'
+        : '没有结构'
+    detail += ` · ${structure}`
   }
 
   return (

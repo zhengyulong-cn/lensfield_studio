@@ -97,7 +97,7 @@ test('all six patterns match for lows and their inverted mirrors for highs', () 
     ['L1=L2<L3 & H1<H2', 'H1=H2>H3 & L1>L2'],
     ['L1<L2=L3 & H1<H2', 'H1>H2=H3 & L1>L2'],
     ['L1<L2<L3 & H1=H2', 'H1>H2>H3 & L1=L2'],
-    ['L1=L2<L3 & H1=H2', 'H1=H2>H3 & L1=L2'],
+    ['L1=L2<L3', 'H1=H2>H3'],
     ['L1>L2<L3 & H1<H2', 'H1<H2>H3 & L1>L2'],
   ]
   for (let i = 0; i < ranges.length; i++) {
@@ -112,6 +112,25 @@ test('all six patterns match for lows and their inverted mirrors for highs', () 
       assert.deepEqual(calculateStructures(pivots), [matchStructure(pivots)])
       assert.equal(formatStructureLabel(matchStructure(pivots)), labels[i][kind === -1 ? 0 : 1])
     }
+  }
+})
+
+test('equal first pair is resistance for equal or reversed opposite zones', () => {
+  for (const kind of [-1, 1]) {
+    for (const oppositeRelation of ['equal', 'reversed']) {
+      const pivots = pivotsFor(4, kind)
+      if (oppositeRelation === 'reversed') {
+        const zone = pivots[1]
+        pivots[3] = { ...pivots[3], lower: zone.lower + (kind === -1 ? -10 : 10), upper: zone.upper + (kind === -1 ? -10 : 10) }
+      }
+      const result = matchStructure(pivots)
+      assert.equal(result.pattern, 5)
+      assert.equal(formatStructureLabel(result), kind === -1 ? 'L1=L2<L3' : 'H1=H2>H3')
+    }
+    const directional = matchStructure(pivotsFor(1, kind))
+    assert.equal(directional.pattern, 2)
+    const missing = pivotsFor(4, kind).filter((pivot) => pivot.kind === kind)
+    assert.equal(matchStructure(missing), null)
   }
 })
 

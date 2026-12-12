@@ -17,6 +17,20 @@ export type DevelopingStructureStatus =
       insufficientData: boolean
     }
 
+/** Evaluate the actual starting pivot using only endpoints at or before it. */
+function matchContinuationStructure(pivots: SegmentPivot[], start: SegmentPivot) {
+  const history = pivots.slice(0, pivots.indexOf(start) + 1)
+  const structure = matchStructure(history)
+  if (structure) return { structure, insufficientData: false }
+  const same = history.filter((pivot) => pivot.kind === start.kind).slice(-3)
+  const opposite = history.filter((pivot) => pivot.kind !== start.kind).slice(-2)
+  const insufficientData =
+    same.length < 3 ||
+    opposite.length < 2 ||
+    [...same, ...opposite].some((pivot) => pivot.upper === null || pivot.lower === null)
+  return { structure: null, insufficientData }
+}
+
 /** Use the latest pattern after the confirmed endpoint for both the line and its status. */
 export function calculateDevelopingStructure(
   bars: CandlestickData<Time>[],
@@ -62,13 +76,7 @@ export function calculateDevelopingStructure(
   // Mirror the four cases around the last confirmed high or low.
   const extendsPrevious =
     tooClose ||
-    (last.kind === 1
-      ? bearish
-        ? bar.high >= last.price
-        : bar.low >= last.price
-      : bullish
-        ? bar.low <= last.price
-        : bar.high <= last.price)
+    (last.kind === 1 ? bullish || bar.high >= last.price : bearish || bar.low <= last.price)
   const direction: Direction = extendsPrevious
     ? last.kind === 1
       ? 'up'
@@ -77,15 +85,22 @@ export function calculateDevelopingStructure(
       ? 'down'
       : 'up'
   const reversal = direction === 'up' ? bearish : bullish
-  const segment: DevelopingSegment = tooClose
-    ? originalSegment
-    : {
-        from: extendsPrevious ? previous : last,
-        to: { index, price: direction === 'up' ? bar.high : bar.low },
-        replacesLastSegment: extendsPrevious,
-      }
-  if (!reversal)
-    return { type: 'continuing', direction, segment, structure: null, insufficientData: false }
+  const keepsPreviousEnd =
+    extendsPrevious &&
+    !reversal &&
+    (last.kind === 1 ? bar.high <= last.price : bar.low >= last.price)
+  const segment: DevelopingSegment =
+    tooClose || keepsPreviousEnd
+      ? originalSegment
+      : {
+          from: extendsPrevious ? previous : last,
+          to: { index, price: direction === 'up' ? bar.high : bar.low },
+          replacesLastSegment: extendsPrevious,
+        }
+  if (!reversal) {
+    const start = extendsPrevious ? previous : last
+    return { type: 'continuing', direction, segment, ...matchContinuationStructure(pivots, start) }
+  }
 
   const tolerance = calculatePivotTolerance(
     bars.map((item) => Math.abs(item.close - item.open)),
