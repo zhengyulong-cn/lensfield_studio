@@ -31,8 +31,15 @@ async function fetchKlines(
 }
 
 type StreamState = { key: string; live: LiveCandle | null; status: string; price: number | null }
-export function useChartMarketData(symbol: string, interval: number): ChartMarketData {
-  const key = JSON.stringify([symbol, interval])
+export function useChartMarketData(
+  symbol: string,
+  interval: number,
+  enabled = true,
+): ChartMarketData {
+  const [activation, setActivation] = useState({ enabled, version: 0 })
+  const version = activation.enabled === enabled ? activation.version : activation.version + 1
+  if (activation.enabled !== enabled) setActivation({ enabled, version })
+  const key = JSON.stringify([symbol, interval, version])
   const [stream, setStream] = useState<StreamState>({
     key,
     live: null,
@@ -42,11 +49,12 @@ export function useChartMarketData(symbol: string, interval: number): ChartMarke
   const query = useQuery({
     queryKey: ['klines', symbol, interval, 1000],
     queryFn: ({ signal }) => fetchKlines(symbol, interval, signal),
+    enabled,
   })
   const hasData = Boolean(query.data?.length)
   const refetch = query.refetch
   useEffect(() => {
-    if (!hasData) return
+    if (!enabled || !hasData) return
     let stopped = false
     let socket: WebSocket | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -109,7 +117,7 @@ export function useChartMarketData(symbol: string, interval: number): ChartMarke
       if (timer) clearTimeout(timer)
       if (socket?.readyState === WebSocket.OPEN) socket.close()
     }
-  }, [symbol, interval, key, hasData, refetch])
+  }, [symbol, interval, key, enabled, hasData, refetch])
   const current = stream.key === key ? stream : { live: null, status: '连接中', price: null }
   return {
     history: query.data ?? [],

@@ -1,6 +1,8 @@
 import { Button, Checkbox, Popover } from '@radix-ui/themes'
 import { indicators } from './chart/indicators'
 import { intervals } from './config'
+import LayoutPicker from './layout/LayoutPicker'
+import type { ChartLayout } from './layout/layout'
 
 type Props = {
   period: number
@@ -11,6 +13,8 @@ type Props = {
   onReplay: () => void
   enabledIndicators: string[]
   onIndicatorChange: (id: string, enabled: boolean) => void
+  layout: ChartLayout
+  onLayoutChange: (layout: ChartLayout) => void
 }
 
 export default function Toolbar({
@@ -22,6 +26,8 @@ export default function Toolbar({
   onReplay,
   enabledIndicators,
   onIndicatorChange,
+  layout,
+  onLayoutChange,
 }: Props) {
   const controlClass =
     'rounded p-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 cursor-pointer'
@@ -84,12 +90,15 @@ export default function Toolbar({
           </div>
         </Popover.Content>
       </Popover.Root>
+      <LayoutPicker value={layout} onChange={onLayoutChange} />
       <Button
         type="button"
         variant={replayMode === 'off' ? 'soft' : 'solid'}
         color="indigo"
         size="1"
         onClick={onReplay}
+        disabled={layout !== 'single'}
+        title={layout !== 'single' ? '回放暂不支持多图布局' : undefined}
         aria-pressed={replayMode !== 'off'}
       >
         回放

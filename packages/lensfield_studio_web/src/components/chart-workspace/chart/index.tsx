@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { updateIndicators } from './indicators/chart'
 import type { IndicatorHandles } from './indicators/chart'
 import DevelopingStructureStatus from './indicators/segment/DevelopingStructureStatus'
+import type { CrosshairSync } from '../layout/crosshair-sync'
 
 export type KlineChartData = CandlestickData<Time> & { volume?: number }
 
@@ -15,6 +16,9 @@ type KlineChartProps = {
   replayActive?: boolean
   onReplaySelect?: (index: number) => void
   onReplayCancel?: () => void
+  crosshairSync?: CrosshairSync
+  panelId: number
+  interval: number
 }
 
 const noIndicators: string[] = []
@@ -43,6 +47,9 @@ export default function KlineChart({
   replayActive = false,
   onReplaySelect,
   onReplayCancel,
+  crosshairSync,
+  panelId,
+  interval,
 }: KlineChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
@@ -51,6 +58,7 @@ export default function KlineChart({
   const indicatorSeriesRef = useRef<IndicatorHandles>(new Map())
   const [selection, setSelection] = useState<{ index: number; x: number } | null>(null)
   const wasReplayingRef = useRef(false)
+  const dataRef = useRef(data)
 
   useEffect(() => {
     const container = containerRef.current
@@ -112,6 +120,7 @@ export default function KlineChart({
   }, [])
 
   useEffect(() => {
+    dataRef.current = data
     seriesRef.current?.setData(
       data.map(({ volume, ...candle }) => ({
         ...candle,
@@ -136,6 +145,21 @@ export default function KlineChart({
       chartRef.current?.timeScale().scrollToPosition(5, false)
     wasReplayingRef.current = replayActive
   }, [data, replayActive, selectingReplay])
+
+  useEffect(() => {
+    const chart = chartRef.current
+    const series = seriesRef.current
+    const container = containerRef.current
+    if (!crosshairSync || !chart || !series || !container) return
+    return crosshairSync.register({
+      id: panelId,
+      interval,
+      chart,
+      series,
+      container,
+      getData: () => dataRef.current,
+    })
+  }, [crosshairSync, panelId, interval])
 
   useEffect(() => {
     if (!selectingReplay) return

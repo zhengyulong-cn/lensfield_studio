@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import ConfirmDialog from '../ConfirmDialog'
-import ChartPane from './ChartPane'
+import ChartGrid from './layout/ChartGrid'
 import ContractSearchDialog from './contracts/ContractSearchDialog'
 import Sidebar from './watchlist/Sidebar'
 import Toolbar from './Toolbar'
@@ -8,6 +8,9 @@ import WatchlistContextMenu from './watchlist/WatchlistContextMenu'
 import WatchlistNameDialog from './watchlist/WatchlistNameDialog'
 import SignalScannerDialog from './scanner/SignalScannerDialog'
 import type { ChartMarketData, ContractData, ScanSignals, WatchlistData } from './types'
+import { layoutCounts } from './layout/layout'
+import type { LayoutAction, LayoutState } from './layout/layout'
+export type { ChartLayout, ChartPanel, LayoutAction, LayoutState } from './layout/layout'
 export type {
   ChartMarketData,
   Contract,
@@ -24,27 +27,31 @@ export type {
 
 export type ChartWorkspaceProps = {
   symbol: string
-  period: number
   onSymbolChange: (symbol: string) => void
-  onPeriodChange: (period: number) => void
+  layout: LayoutState
+  onLayoutAction: (action: LayoutAction) => void
   contracts: ContractData
-  market: ChartMarketData
+  markets: Record<number, ChartMarketData>
   watchlists: WatchlistData
   scanSignals: ScanSignals
 }
 
 export default function ChartWorkspace({
   symbol,
-  period,
   onSymbolChange,
-  onPeriodChange,
+  layout,
+  onLayoutAction,
   contracts: contractData,
-  market,
+  markets,
   watchlists,
   scanSignals,
 }: ChartWorkspaceProps) {
   const contracts = contractData.items
-  const replayKey = JSON.stringify([symbol, period])
+  const visiblePanels = layout.panels.slice(0, layoutCounts[layout.layout])
+  const activePanel =
+    visiblePanels.find((panel) => panel.id === layout.activeId) ?? visiblePanels[0]
+  const period = activePanel.period
+  const replayKey = JSON.stringify([symbol, period, layout.layout])
   const [replayState, setReplayState] = useState<{
     key: string
     mode: 'off' | 'selecting' | 'active'
@@ -53,7 +60,6 @@ export default function ChartWorkspace({
   const replayMode = replayState.key === replayKey ? replayState.mode : 'off'
   const setReplayMode = (mode: 'off' | 'selecting' | 'active') =>
     setReplayState({ key: replayKey, mode })
-  const [enabledIndicators, setEnabledIndicators] = useState<string[]>([])
   const [watchlistOpen, setWatchlistOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
   const [scanOpen, setScanOpen] = useState(false)
@@ -85,18 +91,19 @@ export default function ChartWorkspace({
         period={period}
         onPeriodChange={(value) => {
           if (value !== period) setReplayMode('off')
-          onPeriodChange(value)
+          onLayoutAction({ type: 'period', period: value })
         }}
         onSearch={() => setSearchOpen(true)}
         onScan={() => setScanOpen(true)}
         replayMode={replayMode}
         onReplay={() => setReplayMode(replayMode === 'selecting' ? 'off' : 'selecting')}
-        enabledIndicators={enabledIndicators}
-        onIndicatorChange={(id, enabled) =>
-          setEnabledIndicators((current) =>
-            enabled ? [...new Set([...current, id])] : current.filter((item) => item !== id),
-          )
-        }
+        enabledIndicators={activePanel.indicators}
+        layout={layout.layout}
+        onLayoutChange={(value) => {
+          if (value !== 'single') setReplayMode('off')
+          onLayoutAction({ type: 'layout', layout: value })
+        }}
+        onIndicatorChange={(id, enabled) => onLayoutAction({ type: 'indicator', id, enabled })}
       />
       <div className="relative flex min-h-0 flex-1">
         <WatchlistContextMenu
@@ -107,13 +114,13 @@ export default function ChartWorkspace({
           onRemove={() => {}}
         >
           <div className="flex min-h-0 min-w-0 flex-1">
-            <ChartPane
+            <ChartGrid
               symbol={symbol}
-              interval={period}
-              enabledIndicators={enabledIndicators}
+              layout={layout}
+              onLayoutAction={onLayoutAction}
+              markets={markets}
               replayMode={replayMode}
               onReplayModeChange={setReplayMode}
-              market={market}
             />
           </div>
         </WatchlistContextMenu>

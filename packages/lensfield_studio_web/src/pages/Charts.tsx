@@ -1,23 +1,34 @@
 import ChartWorkspace from '../components/chart-workspace'
-import { useState } from 'react'
+import { useReducer, useState } from 'react'
 import { contractKey } from '../components/chart-workspace/watchlists'
 import { useChartMarketData } from '../features/chart-data/useChartMarketData'
 import { scanSignals, useContracts, useWatchlists } from '../features/chart-data/workspaceData'
+import {
+  initialLayoutState,
+  reduceLayout,
+  visiblePeriods,
+} from '../components/chart-workspace/layout/layout'
 
 export default function Charts() {
   const [symbol, setSymbol] = useState(contractKey({ exchange: 'DCE', contract: 'jm2701' }))
-  const [period, setPeriod] = useState(300)
-  const market = useChartMarketData(symbol, period)
+  const [layout, dispatchLayout] = useReducer(reduceLayout, initialLayoutState)
+  const periods = visiblePeriods(layout)
+  const market5 = useChartMarketData(symbol, 300, periods.has(300))
+  const market15 = useChartMarketData(symbol, 900, periods.has(900))
+  const market30 = useChartMarketData(symbol, 1800, periods.has(1800))
+  const market60 = useChartMarketData(symbol, 3600, periods.has(3600))
+  const market180 = useChartMarketData(symbol, 10800, periods.has(10800))
+  const markets = { 300: market5, 900: market15, 1800: market30, 3600: market60, 10800: market180 }
   const contracts = useContracts()
   const watchlists = useWatchlists()
   return (
     <main className="flex h-[calc(100dvh-3rem-1px)] min-h-0 shrink-0">
       <ChartWorkspace
         symbol={symbol}
-        period={period}
         onSymbolChange={setSymbol}
-        onPeriodChange={setPeriod}
-        market={market}
+        layout={layout}
+        onLayoutAction={dispatchLayout}
+        markets={markets}
         contracts={contracts}
         watchlists={watchlists}
         scanSignals={scanSignals}

@@ -7,6 +7,7 @@ import type { ChartMarketData } from './types'
 import ReplayControls from './replay/ReplayControls'
 import { advanceReplay, startReplay } from './replay/replay'
 import type { ReplayState } from './replay/replay'
+import type { CrosshairSync } from './layout/crosshair-sync'
 
 type ReplayMode = 'off' | 'selecting' | 'active'
 type Props = {
@@ -16,6 +17,11 @@ type Props = {
   replayMode: ReplayMode
   onReplayModeChange: (mode: ReplayMode) => void
   market: ChartMarketData
+  panelNumber?: number
+  active: boolean
+  onSelect: () => void
+  crosshairSync?: CrosshairSync
+  panelId: number
 }
 
 export default function ChartPane({
@@ -25,6 +31,11 @@ export default function ChartPane({
   replayMode,
   onReplayModeChange,
   market,
+  panelNumber,
+  active,
+  onSelect,
+  crosshairSync,
+  panelId,
 }: Props) {
   return (
     <ChartPaneContent
@@ -35,6 +46,11 @@ export default function ChartPane({
       replayMode={replayMode}
       onReplayModeChange={onReplayModeChange}
       market={market}
+      panelNumber={panelNumber}
+      active={active}
+      onSelect={onSelect}
+      crosshairSync={crosshairSync}
+      panelId={panelId}
     />
   )
 }
@@ -46,6 +62,11 @@ function ChartPaneContent({
   replayMode,
   onReplayModeChange,
   market,
+  panelNumber,
+  active,
+  onSelect,
+  crosshairSync,
+  panelId,
 }: Props) {
   const [replay, setReplay] = useState<ReplayState | null>(null)
   const candles = useMemo(
@@ -77,9 +98,20 @@ function ChartPaneContent({
   return (
     <section
       aria-label={`K 线图，${contractLabel(symbol)}，${intervals.find((item) => item.value === interval)?.label}`}
-      className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white w-2xl"
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white"
     >
-      <div className="z-[1] flex shrink-0 items-center gap-2 px-3 py-2 text-xs">
+      <div className="z-[1] flex min-w-0 shrink-0 items-center gap-2 overflow-hidden px-3 py-2 text-xs whitespace-nowrap">
+        {panelNumber !== undefined && (
+          <button
+            type="button"
+            aria-label={`选择图表 ${panelNumber}`}
+            aria-pressed={active}
+            onClick={onSelect}
+            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium focus-visible:outline-2 focus-visible:outline-indigo-600 ${active ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}
+          >
+            {panelNumber}
+          </button>
+        )}
         <span className="font-semibold text-slate-800">{contractLabel(symbol)}</span>
         <span className="text-slate-500">
           {intervals.find((item) => item.value === interval)?.label}
@@ -147,6 +179,9 @@ function ChartPaneContent({
             key={`${symbol}-${interval}`}
             data={visibleCandles}
             enabledIndicators={enabledIndicators}
+            crosshairSync={crosshairSync}
+            panelId={panelId}
+            interval={interval}
             selectingReplay={replayMode === 'selecting'}
             replayActive={replaying}
             onReplayCancel={() => onReplayModeChange('off')}
