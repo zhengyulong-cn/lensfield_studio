@@ -5,7 +5,7 @@ import { contractLabel } from './watchlists'
 import { mergeCandles } from './market'
 import type { ChartMarketData } from './types'
 import ReplayControls from './replay/ReplayControls'
-import { advanceReplay, startReplay } from './replay/replay'
+import { advanceReplay, rewindReplay, startReplay } from './replay/replay'
 import type { ReplayState } from './replay/replay'
 import type { CrosshairSync } from './layout/crosshair-sync'
 
@@ -206,6 +206,7 @@ function ChartPaneContent({
             setReplay((current) => current && { ...current, playing: !current.playing })
           }
           onNext={() => setReplay((current) => current && advanceReplay(current, true))}
+          onPrevious={() => setReplay((current) => current && rewindReplay(current))}
           onSpeedChange={(speed) => setReplay((current) => current && { ...current, speed })}
           onClose={() => {
             setReplay(null)

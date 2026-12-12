@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { startReplay, advanceReplay } from '../src/components/chart-workspace/replay/replay.ts'
+import {
+  startReplay,
+  advanceReplay,
+  rewindReplay,
+} from '../src/components/chart-workspace/replay/replay.ts'
 import { calculateEma } from '../src/components/chart-workspace/chart/indicators/ema.ts'
 
 const candle = (time, close) => ({ time, open: close, high: close, low: close, close })
@@ -35,4 +39,19 @@ test('automatic and manual stepping stop at the snapshot end', () => {
   assert.equal(last.playing, false)
   assert.equal(advanceReplay(last).index, 2)
   assert.equal(advanceReplay(initial, true).playing, false)
+})
+
+test('stepping back pauses playback, updates indicator input, and stops at the first candle', () => {
+  const candles = [candle(1, 1), candle(2, 2), candle(3, 3)]
+  const previous = rewindReplay({ ...startReplay(candles, 2), playing: true })
+  assert.equal(previous.index, 1)
+  assert.equal(previous.playing, false)
+  assert.deepEqual(
+    calculateEma(previous.candles.slice(0, previous.index + 1), 2).map((point) => point.time),
+    [1, 2],
+  )
+  const first = rewindReplay(previous)
+  assert.equal(first.index, 0)
+  assert.equal(rewindReplay(first).index, 0)
+  assert.equal(advanceReplay(first, true).index, 1)
 })

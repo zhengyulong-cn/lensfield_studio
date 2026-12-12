@@ -19,3 +19,8 @@ export function advanceReplay(state: ReplayState, manual = false): ReplayState {
   const index = Math.min(state.index + 1, state.candles.length - 1)
   return { ...state, index, playing: !manual && state.playing && index < state.candles.length - 1 }
 }
+
+/** Step backwards to the first available candle and pause automatic playback. */
+export function rewindReplay(state: ReplayState): ReplayState {
+  return { ...state, index: Math.max(0, state.index - 1), playing: false }
+}

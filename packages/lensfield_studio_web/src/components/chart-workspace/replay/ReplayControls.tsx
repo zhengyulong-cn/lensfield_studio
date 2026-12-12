@@ -7,6 +7,7 @@ type Props = {
   total: number
   onToggle: () => void
   onNext: () => void
+  onPrevious: () => void
   onSpeedChange: (speed: number) => void
   onClose: () => void
 }
@@ -18,6 +19,7 @@ export default function ReplayControls({
   total,
   onToggle,
   onNext,
+  onPrevious,
   onSpeedChange,
   onClose,
 }: Props) {
@@ -29,11 +31,21 @@ export default function ReplayControls({
       className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-slate-200 bg-white px-3 py-2 text-xs text-slate-600"
     >
       <span className="mr-1 font-medium text-slate-800">K 线回放</span>
-      <Button type="button" size="1" variant="soft" onClick={onToggle} disabled={atEnd}>
-        {playing ? '暂停' : '播放'}
+      <Button
+        type="button"
+        size="1"
+        variant="soft"
+        color="gray"
+        onClick={onPrevious}
+        disabled={current <= 1}
+      >
+        上一根 K 线
       </Button>
       <Button type="button" size="1" variant="soft" color="gray" onClick={onNext} disabled={atEnd}>
         下一根 K 线
+      </Button>
+      <Button type="button" size="1" variant="soft" onClick={onToggle} disabled={atEnd}>
+        {playing ? '暂停' : '播放'}
       </Button>
       <Select.Root value={String(speed)} onValueChange={(value) => onSpeedChange(Number(value))}>
         <Select.Trigger aria-label="播放速率" />
