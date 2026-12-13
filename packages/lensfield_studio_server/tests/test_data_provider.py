@@ -42,7 +42,7 @@ class FakeManager:
         return ["SHFE.cu2701", "DCE.jm2701"]
 
     def query_symbol_info(self, symbols):
-        return pd.DataFrame([{"instrument_id": "SHFE.cu2701", "instrument_name": "沪铜"}, {"instrument_id": "DCE.jm2701", "instrument_name": "焦煤"}])
+        return pd.DataFrame([{"instrument_id": "SHFE.cu2701", "instrument_name": "沪铜", "price_tick": 10, "volume_multiple": 5}, {"instrument_id": "DCE.jm2701", "instrument_name": "焦煤", "price_tick": 0.5, "volume_multiple": 60}])
 
     def close(self):
         self.thread_ids.append(get_ident())
@@ -54,7 +54,7 @@ class ProviderTests(unittest.TestCase):
         manager = FakeManager()
         service = DataProvider({"fake": TqSdkProvider(manager)}, "fake")
         try:
-            self.assertEqual(service.get_active_futures(), [{"exchange": "SHFE", "contract": "cu2701", "contractName": "沪铜"}, {"exchange": "DCE", "contract": "jm2701", "contractName": "焦煤"}])
+            self.assertEqual(service.get_active_futures(), [{"exchange": "SHFE", "contract": "cu2701", "contractName": "沪铜", "price_tick": Decimal('10.0'), "tick_value": Decimal('50.0')}, {"exchange": "DCE", "contract": "jm2701", "contractName": "焦煤", "price_tick": Decimal('0.5'), "tick_value": Decimal('30')}])
             self.assertEqual(manager.query, {"ins_class": ["FUTURE"], "exchange_id": ["SHFE", "DCE", "CZCE", "CFFEX", "INE", "GFEX"], "expired": False})
         finally:
             service.close()
@@ -92,6 +92,23 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual([len(batch) for batch in manager.batches], [50, 50, 1])
         finally:
             provider.close()
+
+    def test_missing_invalid_tick_parameters_do_not_become_fake_values(self):
+        class MissingManager(FakeManager):
+            def query_symbol_info(self, symbols):
+                return pd.DataFrame([
+                    {"instrument_id": "SHFE.cu2701", "instrument_name": "沪铜", "price_tick": 0.2, "volume_multiple": float('nan')},
+                    {"instrument_id": "DCE.jm2701", "instrument_name": "焦煤", "price_tick": float('nan'), "volume_multiple": 60},
+                ])
+        service = DataProvider({"fake": TqSdkProvider(MissingManager())}, "fake")
+        try:
+            copper, coal = service.get_active_futures()
+            self.assertEqual(copper["price_tick"], Decimal('0.2'))
+            self.assertIsNone(copper["tick_value"])
+            self.assertIsNone(coal["price_tick"])
+            self.assertIsNone(coal["tick_value"])
+        finally:
+            service.close()
 
     def test_kline_conversion_and_thread_lifecycle(self):
         manager = FakeManager()

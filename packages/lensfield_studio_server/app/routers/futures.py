@@ -5,6 +5,7 @@ from fastapi.encoders import jsonable_encoder
 import asyncio
 import json
 import logging
+from typing import Any
 from datetime import datetime
 from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -130,7 +131,7 @@ def _data_provider(request: Request) -> DataProvider:
 
 
 @router.get("/contracts", summary="读取已同步的期货合约")
-async def get_active_futures(session: AsyncSession = Depends(get_mysql_session)) -> list[dict[str, str]]:
+async def get_active_futures(session: AsyncSession = Depends(get_mysql_session)) -> list[dict[str, Any]]:
     return await list_instruments(session)
 
 

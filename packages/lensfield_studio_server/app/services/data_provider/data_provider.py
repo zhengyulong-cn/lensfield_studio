@@ -1,13 +1,13 @@
 """Public market data service; individual sources are implementation details."""
 
-from typing import Protocol
+from typing import Any, Protocol
 
 from .tqsdk_provider.tqsdk_provider import TqSdkProvider
 from .data_models import KlineData
 
 
 class MarketDataSource(Protocol):
-    def get_active_futures(self) -> list[dict[str, str]]: ...
+    def get_active_futures(self) -> list[dict[str, Any]]: ...
     def get_kline_data(self, exchange: str, contract: str, interval_seconds: int, data_length: int = 200) -> list[KlineData]: ...
     def close(self) -> None: ...
 
@@ -29,7 +29,7 @@ class DataProvider:
     def get_kline_data(self, exchange: str, contract: str, interval_seconds: int, data_length: int = 200, *, source: str | None = None) -> list[KlineData]:
         return self._source(source).get_kline_data(exchange, contract, interval_seconds, data_length)
 
-    def get_active_futures(self, *, source: str | None = None) -> list[dict[str, str]]:
+    def get_active_futures(self, *, source: str | None = None) -> list[dict[str, Any]]:
         return self._source(source).get_active_futures()
 
     def close(self) -> None:

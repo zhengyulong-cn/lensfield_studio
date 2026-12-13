@@ -20,7 +20,7 @@ class TqSdkProvider:
         self._lock = Lock()
         self._closed = False
 
-    def get_active_futures(self) -> list[dict[str, str]]:
+    def get_active_futures(self) -> list[dict[str, Any]]:
         """Return non-expired futures symbols on domestic exchanges."""
         with self._lock:
             if self._closed:
@@ -28,7 +28,7 @@ class TqSdkProvider:
             future = self._executor.submit(self._fetch_active_futures)
         return future.result()
 
-    def _fetch_active_futures(self) -> list[dict[str, str]]:
+    def _fetch_active_futures(self) -> list[dict[str, Any]]:
         with self._manager.session() as api:
             symbols = list(api.query_quotes(
                 ins_class=["FUTURE"],
@@ -37,15 +37,21 @@ class TqSdkProvider:
             ))
             if not symbols:
                 return []
-            names = {}
+            details = {}
             for offset in range(0, len(symbols), 50):
                 info = api.query_symbol_info(symbols[offset:offset + 50])
-                names.update({row["instrument_id"]: row["instrument_name"] for _, row in info.iterrows()})
+                details.update({row["instrument_id"]: row for _, row in info.iterrows()})
             result = []
             for symbol in symbols:
                 exchange, _, contract = symbol.partition(".")
-                name = names.get(symbol)
-                result.append({"exchange": exchange, "contract": contract, "contractName": name if isinstance(name, str) and name.strip() else contract})
+                info = details.get(symbol)
+                name = self._get_value(info, "instrument_name") if info is not None else None
+                price_tick = self._to_decimal(self._get_value(info, "price_tick")) if info is not None else None
+                multiplier = self._to_decimal(self._get_value(info, "volume_multiple")) if info is not None else None
+                result.append({"exchange": exchange, "contract": contract,
+                               "contractName": name if isinstance(name, str) and name.strip() else contract,
+                               "price_tick": price_tick,
+                               "tick_value": price_tick * multiplier if price_tick is not None and multiplier is not None else None})
             return result
 
     def get_kline_data(
