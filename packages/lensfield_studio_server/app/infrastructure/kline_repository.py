@@ -2,7 +2,7 @@
 
 from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
-from sqlalchemy import Column, DateTime, MetaData, Numeric, String, Table, select, func, delete
+from sqlalchemy import Column, DateTime, MetaData, Numeric, String, Table, select, delete
 from sqlalchemy.dialects.mysql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -60,17 +60,6 @@ async def save_klines(session: AsyncSession, exchange: str, contract: str, data:
             statement = statement.on_duplicate_key_update(date_time=klines.c.date_time)
         await session.execute(statement)
     return len(rows)
-
-
-async def list_contracts(session: AsyncSession):
-    from app.infrastructure.future_instrument_repository import future_instruments
-
-    query = (select(klines.c.exchange, klines.c.contract, func.count().label("count"), func.min(klines.c.date_time).label("first"), func.max(klines.c.date_time).label("last"), future_instruments.c.realtime_enabled)
-             .outerjoin(future_instruments, (klines.c.exchange == future_instruments.c.exchange) & (klines.c.contract == future_instruments.c.contract))
-             .where(klines.c.source == "tqsdk")
-             .group_by(klines.c.exchange, klines.c.contract, future_instruments.c.realtime_enabled)
-             .order_by(klines.c.exchange, klines.c.contract))
-    return (await session.execute(query)).mappings().all()
 
 
 async def delete_contract_klines(session: AsyncSession, exchange: str, contract: str) -> int:

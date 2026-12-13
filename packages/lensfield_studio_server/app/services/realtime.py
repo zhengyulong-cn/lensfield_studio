@@ -9,10 +9,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from sqlalchemy import select
-
-from app.infrastructure.future_instrument_repository import future_instruments
-from app.infrastructure.kline_repository import BEIJING, klines, save_klines, split_symbol
+from app.infrastructure.kline_repository import BEIJING, save_klines, split_symbol
+from app.infrastructure.market_data_repository import list_realtime_contracts
 from app.services.data_provider.data_models import KlineData
 from app.services.data_provider.tqsdk_provider.tqsdk_client import TqSdkClientManager
 
@@ -48,6 +46,7 @@ class RealtimeService:
         self.generation = {}
         self.disabled_symbols = set()
         self.symbol_locks = {}
+        self._refresh_lock = asyncio.Lock()
         self.bars = {}
         self.last_ticks = {}
         self.thread = None
@@ -55,7 +54,6 @@ class RealtimeService:
 
     async def start(self):
         await self.refresh_symbols()
-        self._ensure_collector()
         self.tasks = [asyncio.create_task(self._consume()), asyncio.create_task(self._refresh())]
 
     async def close(self):
@@ -67,27 +65,17 @@ class RealtimeService:
         await asyncio.gather(*self.tasks, return_exceptions=True)
 
     async def refresh_symbols(self):
-        previous_symbols = self.symbols
-        async with self.session_factory() as session:
-            query = (
-                select(klines.c.exchange, klines.c.contract)
-                .join(
-                    future_instruments,
-                    (klines.c.exchange == future_instruments.c.exchange)
-                    & (klines.c.contract == future_instruments.c.contract),
-                )
-                .where(
-                    klines.c.source == "tqsdk",
-                    future_instruments.c.realtime_enabled.is_(True),
-                )
-                .distinct()
-            )
-            rows = (await session.execute(query)).all()
-        self.symbols = {f"{exchange}.{contract}" for exchange, contract in rows}
-        for symbol in previous_symbols - self.symbols:
-            self.bars.pop(symbol, None)
-            self.last_ticks.pop(symbol, None)
-            self.generation[symbol] = self.generation.get(symbol, 0) + 1
+        # A slower periodic refresh must not overwrite a newer manual switch.
+        async with self._refresh_lock:
+            async with self.session_factory() as session:
+                rows = await list_realtime_contracts(session)
+            previous_symbols = self.symbols
+            self.symbols = {f"{exchange}.{contract}" for exchange, contract in rows}
+            for symbol in previous_symbols - self.symbols:
+                self.bars.pop(symbol, None)
+                self.last_ticks.pop(symbol, None)
+                self.generation[symbol] = self.generation.get(symbol, 0) + 1
+            self._ensure_collector()
 
     async def set_realtime_enabled(self, symbol: str, enabled: bool):
         if enabled:
@@ -95,17 +83,17 @@ class RealtimeService:
             self.bars.pop(symbol, None)
             self.last_ticks.pop(symbol, None)
             self.generation[symbol] = self.generation.get(symbol, 0) + 1
-            await self.refresh_symbols()
-            self._ensure_collector()
-            return
-        self.disable_symbol(symbol)
+        else:
+            self.disable_symbol(symbol)
         await self.refresh_symbols()
 
-    async def synchronized(self, symbol):
+    def mark_synchronized(self, symbol: str):
+        # Reset the tick baseline immediately. Refresh subscriptions once per batch.
         self.disabled_symbols.discard(symbol)
         self.generation[symbol] = self.generation.get(symbol, 0) + 1
-        await self.refresh_symbols()
-        self._ensure_collector()
+
+    def symbol_lock(self, symbol: str) -> asyncio.Lock:
+        return self.symbol_locks.setdefault(symbol, asyncio.Lock())
 
     def disable_symbol(self, symbol):
         self.disabled_symbols.add(symbol)
@@ -290,7 +278,7 @@ class RealtimeService:
         return {"start": start, "open": event["last_price"], "high": event["last_price"], "low": event["last_price"], "close": event["last_price"], "volume": 0, "hold": event["open_interest"]}
 
     async def _persist(self, symbol, bar):
-        async with self.symbol_locks.setdefault(symbol, asyncio.Lock()):
+        async with self.symbol_lock(symbol):
             if symbol in self.disabled_symbols:
                 return
             await self._persist_locked(symbol, bar)

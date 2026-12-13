@@ -78,7 +78,7 @@ export default function ChartWorkspace({
   const lists = watchlists.lists
   const selectedListId = lists.some((list) => list.id === activeListId)
     ? activeListId
-    : lists[0]?.id
+    : (lists.find((list) => list.symbols.includes(symbol))?.id ?? lists[0]?.id)
 
   function createList() {
     setNameDialog({ name: '' })
@@ -114,24 +114,30 @@ export default function ChartWorkspace({
         onIndicatorChange={(id, enabled) => onLayoutAction({ type: 'indicator', id, enabled })}
       />
       <div className="relative flex min-h-0 flex-1">
-        <WatchlistContextMenu
-          lists={lists}
-          symbol={symbol}
-          onAdd={(id, value) => void watchlists.change({ type: 'add', id, symbol: value })}
-          onMove={() => {}}
-          onRemove={() => {}}
-        >
-          <div className="flex min-h-0 min-w-0 flex-1">
-            <ChartGrid
-              symbol={symbol}
-              layout={layout}
-              onLayoutAction={onLayoutAction}
-              markets={markets}
-              replayMode={replayMode}
-              onReplayModeChange={setReplayMode}
-            />
+        {symbol ? (
+          <WatchlistContextMenu
+            lists={lists}
+            symbol={symbol}
+            onAdd={(id, value) => void watchlists.change({ type: 'add', id, symbol: value })}
+            onMove={() => {}}
+            onRemove={() => {}}
+          >
+            <div className="flex min-h-0 min-w-0 flex-1">
+              <ChartGrid
+                symbol={symbol}
+                layout={layout}
+                onLayoutAction={onLayoutAction}
+                markets={markets}
+                replayMode={replayMode}
+                onReplayModeChange={setReplayMode}
+              />
+            </div>
+          </WatchlistContextMenu>
+        ) : (
+          <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center bg-white px-6 text-center text-sm text-slate-500">
+            暂无选中合约，请从自选列表选择或使用搜索合约。
           </div>
-        </WatchlistContextMenu>
+        )}
         <Sidebar
           contracts={contracts}
           symbol={symbol}

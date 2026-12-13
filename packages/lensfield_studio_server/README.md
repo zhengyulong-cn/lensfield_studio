@@ -28,7 +28,9 @@ MySQL 和 Redis 的连接参数见 `.env.example`。在宿主机运行后端时�
 
 自选列表通过 `/api/v1/watchlists` 管理；支持创建、查询、重命名、删除列表，以及添加、移除、移动和排序合约。运行 `uv run python -m app.init_db` 可创建 `watchlists` 表，每行的 `symbols` JSON 数组按显示顺序保存合约。目标列表已有相同合约时，移动会返回 409 并保留原列表中的合约；排序请求与当前成员不一致时返回 409，避免覆盖并发修改。
 
-K 线数据管理支持 `POST /api/v1/market-data/sync` 单合约同步、`POST /api/v1/market-data/sync-batch` 批量同步、`POST /api/v1/market-data/contracts/{exchange.contract}/update` 更新单合约最新数据，以及 `DELETE /api/v1/market-data/contracts/{exchange.contract}` 删除单合约全部 5 分钟 K 线。批量同步的合约由前端从所选自选列表合并去重后提交。
+数据管理页合并合约目录、自选列表和 `GET /api/v1/market-data/contracts` 返回的 5 分钟 K 线统计。实时采集通过 `PATCH /api/v1/market-data/contracts/{exchange}/{contract}/realtime` 设置。合约信息不存在时返回 404，已有合约信息但没有 K 线时请求开启采集返回 409。
+
+K 线同步支持 `POST /api/v1/market-data/sync` 单合约同步和 `POST /api/v1/market-data/sync-batch` 批量同步。前端只提交当前筛选结果中勾选的合约，每批最多 200 个，逐个提交事务并返回各自的结果，每批成功写入后统一刷新实时订阅。也可通过 `POST /api/v1/market-data/contracts/{exchange}/{contract}/update` 更新单合约最新数据，或通过 `DELETE /api/v1/market-data/contracts/{exchange}/{contract}` 删除该合约全部 5 分钟 K 线。
 
 图表支持 5 分钟、15 分钟、30 分钟、1 小时和 3 小时。5 分钟是 `future_klines_5m` 原始数据，其余周期只在查询时按每个交易日实际返回的 5 分钟 K 线行数聚合：15 分钟每 3 根、30 分钟每 6 根、1 小时每 12 根、3 小时每 36 根，聚合时间取组内最后一根的 `date_time`。停盘不会重置计数，也不会生成空 K 线，因此跨停盘后仍按实际第 N 根结束时间生成高周期 K 线。高周期当前只提供数据库快照，实时 WebSocket 仍只更新 5 分钟临时 K 线。
 

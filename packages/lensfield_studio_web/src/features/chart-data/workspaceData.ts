@@ -108,7 +108,7 @@ export function subscribeQuotes(
   }
 }
 
-export function useWatchlists(): WatchlistData {
+export function useWatchlists(): WatchlistData & { pending: boolean } {
   const queryClient = useQueryClient()
   const [error, setError] = useState('')
   const query = useQuery({
@@ -165,6 +165,7 @@ export function useWatchlists(): WatchlistData {
   )
   return {
     lists: query.data ?? [],
+    pending: query.isPending,
     error: error || (query.isError ? '自选列表加载失败，请检查后端连接。' : ''),
     change,
     subscribeQuotes,
