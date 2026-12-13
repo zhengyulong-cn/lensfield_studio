@@ -83,3 +83,36 @@ async def get_aggregation_klines(session: AsyncSession, exchange: str, contract:
     query = select(klines).where(klines.c.source == "tqsdk", klines.c.exchange == exchange, klines.c.contract == contract, klines.c.date_time >= start, klines.c.date_time < first.replace(tzinfo=None)).order_by(klines.c.date_time)
     earlier = (await session.execute(query)).mappings().all()
     return [KlineData(date_time=row["date_time"].replace(tzinfo=BEIJING), open=row["open"], high=row["high"], low=row["low"], close=row["close"], volume=row["volume"], hold=row["hold"]) for row in earlier] + rows
+
+
+async def get_review_klines(
+    session: AsyncSession, exchange: str, contract: str, factor: int,
+    opened: datetime, closed: datetime | None,
+) -> list[KlineData]:
+    """Read the holding interval with indicator warm-up and context on both sides."""
+    bars = klines.c
+    match = (bars.source == "tqsdk", bars.exchange == exchange, bars.contract == contract)
+    times = select(bars.date_time).where(*match)
+    first = await session.scalar(
+        times.where(bars.date_time < opened.replace(tzinfo=None))
+        .order_by(bars.date_time.desc()).offset(400 * factor).limit(1)
+    )
+    last = await session.scalar(
+        times.where(bars.date_time > (closed or opened).replace(tzinfo=None))
+        .order_by(bars.date_time).offset(150 * factor).limit(1)
+    )
+    # Include entire boundary trading days so grouping matches the normal chart.
+    query = select(klines).where(*match)
+    if first:
+        day = first.date() if first.hour >= 21 else first.date() - timedelta(days=1)
+        query = query.where(bars.date_time >= datetime.combine(day, time(21)))
+    if last:
+        day = last.date() + timedelta(days=1) if last.hour >= 21 else last.date()
+        query = query.where(bars.date_time < datetime.combine(day, time(21)))
+    rows = (await session.execute(query.order_by(bars.date_time))).mappings()
+    return [
+        KlineData(date_time=row["date_time"].replace(tzinfo=BEIJING), open=row["open"],
+                  high=row["high"], low=row["low"], close=row["close"],
+                  volume=row["volume"], hold=row["hold"])
+        for row in rows
+    ]

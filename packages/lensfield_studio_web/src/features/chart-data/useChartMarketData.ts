@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react'
 import { contractRef } from '../../components/chart-workspace/watchlists'
 import { normalizeKline } from './kline'
 import type { ApiKline } from './kline'
+import { request } from '../../apis/request'
+import type { Trade } from '../trade-records/model'
+import type { TradeReview } from '../../components/chart-workspace/review/review'
 import type {
   ChartMarketData,
   KlineChartData,
@@ -22,6 +25,10 @@ export async function fetchKlines(
   const response = await fetch(`/api/v1/futures/klines?${params}`, { signal })
   if (!response.ok) throw new Error(`行情请求失败（${response.status}）`)
   const rows: ApiKline[] = await response.json()
+  return normalizeHistory(rows)
+}
+
+function normalizeHistory(rows: ApiKline[]) {
   const byTime = new Map<number, KlineChartData>()
   for (const row of rows) {
     const candle = normalizeKline(row)
@@ -30,15 +37,53 @@ export async function fetchKlines(
   return [...byTime.entries()].sort(([a], [b]) => a - b).map(([, candle]) => candle)
 }
 
+type History = Pick<ChartMarketData, 'history' | 'review'>
+
+async function fetchReview(
+  symbol: string,
+  interval: number,
+  trade: Trade,
+  signal: AbortSignal,
+): Promise<History> {
+  const params = new URLSearchParams({
+    ...contractRef(symbol),
+    interval_seconds: String(interval),
+    open_time: trade.open_time,
+  })
+  if (trade.close_time) params.set('close_time', trade.close_time)
+  const window = await request<{
+    candles: ApiKline[]
+    open_bar: string | null
+    close_bar: string | null
+  }>(`/futures/klines/review?${params}`, { signal })
+  const history = normalizeHistory(window.candles)
+  function fill(time: string | null, price: number | null) {
+    if (!time || price === null) return null
+    const end = Date.parse(time) / 1000
+    const index = history.findIndex((bar) => bar.time === end)
+    return index < 0 ? null : { index, price }
+  }
+  const review: TradeReview = {
+    id: trade.id,
+    direction: trade.direction,
+    open: fill(window.open_bar, trade.open_price),
+    close: fill(window.close_bar, trade.close_price),
+    closed: trade.close_time !== null,
+  }
+  return { history, review }
+}
+
 type StreamState = { key: string; live: LiveCandle | null; status: string; price: number | null }
 export function useChartMarketData(
   symbol: string,
   interval: number,
   enabled = true,
+  trade?: Trade,
 ): ChartMarketData {
-  const [activation, setActivation] = useState({ enabled, version: 0 })
-  const version = activation.enabled === enabled ? activation.version : activation.version + 1
-  if (activation.enabled !== enabled) setActivation({ enabled, version })
+  const streaming = enabled && !trade
+  const [activation, setActivation] = useState({ streaming, version: 0 })
+  const version = activation.streaming === streaming ? activation.version : activation.version + 1
+  if (activation.streaming !== streaming) setActivation({ streaming, version })
   const key = JSON.stringify([symbol, interval, version])
   const [stream, setStream] = useState<StreamState>({
     key,
@@ -46,15 +91,30 @@ export function useChartMarketData(
     status: '连接中',
     price: null,
   })
-  const query = useQuery({
-    queryKey: ['klines', symbol, interval, 1000],
-    queryFn: ({ signal }) => fetchKlines(symbol, interval, signal),
+  const query = useQuery<History>({
+    queryKey: trade
+      ? [
+          'trade-review',
+          symbol,
+          interval,
+          trade.id,
+          trade.direction,
+          trade.open_time,
+          trade.close_time,
+          trade.open_price,
+          trade.close_price,
+        ]
+      : ['klines', symbol, interval, 1000],
+    queryFn: async ({ signal }) =>
+      trade
+        ? fetchReview(symbol, interval, trade, signal)
+        : { history: await fetchKlines(symbol, interval, signal) },
     enabled,
   })
-  const hasData = Boolean(query.data?.length)
+  const hasData = Boolean(query.data?.history.length)
   const refetch = query.refetch
   useEffect(() => {
-    if (!enabled || !hasData) return
+    if (!streaming || !hasData) return
     let stopped = false
     let socket: WebSocket | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -117,10 +177,15 @@ export function useChartMarketData(
       if (timer) clearTimeout(timer)
       if (socket?.readyState === WebSocket.OPEN) socket.close()
     }
-  }, [symbol, interval, key, enabled, hasData, refetch])
-  const current = stream.key === key ? stream : { live: null, status: '连接中', price: null }
+  }, [symbol, interval, key, streaming, hasData, refetch])
+  const current = trade
+    ? { live: null, status: '记录复盘', price: null }
+    : stream.key === key
+      ? stream
+      : { live: null, status: '连接中', price: null }
   return {
-    history: query.data ?? [],
+    history: query.data?.history ?? [],
+    review: query.data?.review,
     live: current.live,
     status: current.status,
     price: current.price,

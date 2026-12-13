@@ -1,31 +1,33 @@
-import { StarFilledIcon, StarIcon, TargetIcon } from '@radix-ui/react-icons'
+import { StarFilledIcon, StarIcon, TargetIcon, ReaderIcon } from '@radix-ui/react-icons'
 import { interactive } from '../controls'
 import WatchlistPanel from './WatchlistPanel'
 import type { WatchlistPanelProps } from './WatchlistPanel'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import OpportunityPanel from '../scanner/OpportunityPanel'
 import type { OpportunityFeed } from '../types'
 
 export type { Contract } from '../types'
 
 type Props = Omit<WatchlistPanelProps, 'onClose'> & {
-  open: boolean
-  onToggle: () => void
+  renderReview?: (close: () => void) => ReactNode
   opportunityFeed: OpportunityFeed
 }
 
-export default function Sidebar({ open, onToggle, opportunityFeed, ...watchlistProps }: Props) {
+export default function Sidebar({ renderReview, opportunityFeed, ...watchlistProps }: Props) {
   const tabClass = `${interactive} flex w-full flex-col items-center gap-1.5 rounded-md py-2.5 text-[11px]! leading-4! font-medium! text-slate-500 hover:bg-slate-100 aria-expanded:bg-teal-50 aria-expanded:text-teal-800`
-  const [scannerOpen, setScannerOpen] = useState(false)
+  const [panel, setPanel] = useState<'watchlist' | 'scanner' | 'review' | null>('watchlist')
+  const open = panel === 'watchlist'
+  const scannerOpen = panel === 'scanner'
+  const close = () => setPanel(null)
   const [scannerMounted, setScannerMounted] = useState(false)
   function toggleScanner() {
-    if (!scannerOpen && open) onToggle()
     setScannerMounted(true)
-    setScannerOpen((value) => !value)
+    setPanel(scannerOpen ? null : 'scanner')
   }
   return (
     <>
-      {open && <WatchlistPanel {...watchlistProps} onClose={onToggle} />}
+      {open && <WatchlistPanel {...watchlistProps} onClose={close} />}
+      {panel === 'review' && renderReview?.(close)}
       {scannerMounted && (
         <div className={scannerOpen ? 'contents' : 'hidden'}>
           <OpportunityPanel
@@ -36,7 +38,7 @@ export default function Sidebar({ open, onToggle, opportunityFeed, ...watchlistP
             symbol={watchlistProps.symbol}
             onSelect={watchlistProps.onSelect}
             feed={opportunityFeed}
-            onClose={() => setScannerOpen(false)}
+            onClose={close}
           />
         </div>
       )}
@@ -46,10 +48,7 @@ export default function Sidebar({ open, onToggle, opportunityFeed, ...watchlistP
       >
         <button
           type="button"
-          onClick={() => {
-            setScannerOpen(false)
-            onToggle()
-          }}
+          onClick={() => setPanel(open ? null : 'watchlist')}
           aria-expanded={open}
           aria-label="自选合约"
           className={tabClass}
@@ -71,6 +70,22 @@ export default function Sidebar({ open, onToggle, opportunityFeed, ...watchlistP
             扫描
           </span>
         </button>
+        {renderReview && (
+          <button
+            type="button"
+            onClick={() => setPanel(panel === 'review' ? null : 'review')}
+            aria-expanded={panel === 'review'}
+            aria-label="记录复盘"
+            className={tabClass}
+          >
+            <ReaderIcon width={17} height={17} />
+            <span>
+              记录
+              <br />
+              复盘
+            </span>
+          </button>
+        )}
       </aside>
     </>
   )

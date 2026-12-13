@@ -6,6 +6,8 @@ import { firstWatchlistSymbol } from '../components/chart-workspace/watchlists'
 import { useChartMarketData } from '../features/chart-data/useChartMarketData'
 import { useContracts, useWatchlists } from '../features/chart-data/workspaceData'
 import { opportunityFeed } from '../features/chart-data/opportunityFeed'
+import TradeReviewPanel from '../features/trade-records/TradeReviewPanel'
+import type { Trade } from '../features/trade-records/model'
 import {
   initialLayoutState,
   reduceLayout,
@@ -34,18 +36,39 @@ export default function Charts() {
 function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
   const [symbol, setSymbol] = useState(() => firstWatchlistSymbol(watchlists.lists))
   const [layout, dispatchLayout] = useReducer(reduceLayout, initialLayoutState)
+  const [trade, setTrade] = useState<Trade>()
+  const exitReview = () => setTrade(undefined)
   const periods = visiblePeriods(layout)
-  const market5 = useChartMarketData(symbol, 300, !!symbol && periods.has(300))
-  const market15 = useChartMarketData(symbol, 900, !!symbol && periods.has(900))
-  const market30 = useChartMarketData(symbol, 1800, !!symbol && periods.has(1800))
-  const market60 = useChartMarketData(symbol, 3600, !!symbol && periods.has(3600))
-  const market180 = useChartMarketData(symbol, 10800, !!symbol && periods.has(10800))
+  const market5 = useChartMarketData(symbol, 300, !!symbol && periods.has(300), trade)
+  const market15 = useChartMarketData(symbol, 900, !!symbol && periods.has(900), trade)
+  const market30 = useChartMarketData(symbol, 1800, !!symbol && periods.has(1800), trade)
+  const market60 = useChartMarketData(symbol, 3600, !!symbol && periods.has(3600), trade)
+  const market180 = useChartMarketData(symbol, 10800, !!symbol && periods.has(10800), trade)
   const markets = { 300: market5, 900: market15, 1800: market30, 3600: market60, 10800: market180 }
   const contracts = useContracts()
   return (
     <ChartWorkspace
       symbol={symbol}
-      onSymbolChange={setSymbol}
+      onSymbolChange={(value) => {
+        exitReview()
+        setSymbol(value)
+      }}
+      review={{
+        selectedId: trade?.id,
+        onExit: exitReview,
+        renderPanel: (close) => (
+          <TradeReviewPanel
+            contracts={contracts}
+            selected={trade}
+            onClose={close}
+            onClear={exitReview}
+            onSelect={(value, record) => {
+              setSymbol(value)
+              setTrade(record)
+            }}
+          />
+        ),
+      }}
       layout={layout}
       onLayoutAction={dispatchLayout}
       markets={markets}

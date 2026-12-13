@@ -10,6 +10,7 @@ import ReplayControls from './replay/ReplayControls'
 import { advanceReplay, rewindReplay, startReplay } from './replay/replay'
 import type { ReplayState } from './replay/replay'
 import type { CrosshairSync } from './layout/crosshair-sync'
+import { reviewWarning } from './review/review'
 
 type ReplayMode = 'off' | 'selecting' | 'active'
 type Props = {
@@ -105,6 +106,7 @@ function ChartPaneContent({
   const period = intervals.find((item) => item.value === interval)?.label
   const candle = visibleCandles.at(-1)
   const live = market.status === '实时更新'
+  const warning = market.review && reviewWarning(market.review)
 
   return (
     <section
@@ -140,7 +142,12 @@ function ChartPaneContent({
             最新 <b className="font-semibold text-slate-900">{market.price}</b>
           </span>
         )}
-        {candle && (
+        {market.review?.open && market.review.close && (
+          <span className="border-l border-slate-200 pl-2 text-slate-500">
+            持仓覆盖 {market.review.close.index - market.review.open.index + 1} 根 K 线
+          </span>
+        )}
+        {candle && !market.review && (
           <span className="flex gap-1.5 border-slate-200 text-slate-500 @max-[500px]:order-last @max-[500px]:w-full @max-[500px]:overflow-x-auto @min-[500px]:border-l @min-[500px]:pl-2 @min-[575px]:gap-2 @min-[700px]:gap-3 [scrollbar-width:none]">
             <span>
               开 <b className="font-medium text-slate-700">{candle.open}</b>
@@ -206,8 +213,9 @@ function ChartPaneContent({
           </div>
         ) : visibleCandles.length ? (
           <KlineChart
-            key={`${symbol}-${interval}`}
+            key={`${symbol}-${interval}-${market.review?.id ?? 'live'}`}
             data={visibleCandles}
+            review={market.review}
             enabledIndicators={enabledIndicators}
             crosshairSync={crosshairSync}
             panelId={panelId}
@@ -222,7 +230,7 @@ function ChartPaneContent({
           />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-slate-500">
-            暂无 K 线数据
+            {market.review ? '暂无该合约的 K 线数据，请先同步行情' : '暂无 K 线数据'}
           </div>
         )}
       </div>
@@ -243,6 +251,11 @@ function ChartPaneContent({
             onReplayModeChange('off')
           }}
         />
+      )}
+      {warning && visibleCandles.length > 0 && (
+        <div role="status" className="px-3 py-1 text-xs text-amber-700">
+          {warning}，请核对成交时间或同步历史行情。
+        </div>
       )}
       {market.error && visibleCandles.length > 0 && (
         <div role="alert" className="px-3 py-1 text-xs text-amber-700">

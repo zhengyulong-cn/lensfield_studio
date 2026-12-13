@@ -1,5 +1,5 @@
 import { BarChartIcon } from '@radix-ui/react-icons'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import ConfirmDialog from '../ConfirmDialog'
 import ChartGrid from './layout/ChartGrid'
 import ContractSearchDialog from './contracts/ContractSearchDialog'
@@ -32,6 +32,11 @@ export type ChartWorkspaceProps = {
   markets: Record<number, ChartMarketData>
   watchlists: WatchlistData
   opportunityFeed: OpportunityFeed
+  review?: {
+    selectedId?: number
+    onExit: () => void
+    renderPanel: (close: () => void) => ReactNode
+  }
 }
 
 export default function ChartWorkspace({
@@ -43,13 +48,14 @@ export default function ChartWorkspace({
   markets,
   watchlists,
   opportunityFeed,
+  review,
 }: ChartWorkspaceProps) {
   const contracts = contractData.items
   const visiblePanels = layout.panels.slice(0, layoutCounts[layout.layout])
   const activePanel =
     visiblePanels.find((panel) => panel.id === layout.activeId) ?? visiblePanels[0]
   const period = activePanel.period
-  const replayKey = JSON.stringify([symbol, period, layout.layout])
+  const replayKey = JSON.stringify([symbol, period, layout.layout, review?.selectedId])
   const [replayState, setReplayState] = useState<{
     key: string
     mode: 'off' | 'selecting' | 'active'
@@ -58,7 +64,6 @@ export default function ChartWorkspace({
   const replayMode = replayState.key === replayKey ? replayState.mode : 'off'
   const setReplayMode = (mode: 'off' | 'selecting' | 'active') =>
     setReplayState({ key: replayKey, mode })
-  const [watchlistOpen, setWatchlistOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
   const [activeListId, setActiveListId] = useState<number>()
   const [ordering, setOrdering] = useState(false)
@@ -78,10 +83,6 @@ export default function ChartWorkspace({
     onSymbolChange(value)
   }
 
-  function toggleWatchlist() {
-    setWatchlistOpen((value) => !value)
-  }
-
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white text-slate-700">
       <Toolbar
@@ -92,6 +93,8 @@ export default function ChartWorkspace({
         }}
         onSearch={() => setSearchOpen(true)}
         replayMode={replayMode}
+        reviewId={review?.selectedId}
+        onExitReview={review?.onExit}
         onReplay={() => setReplayMode(replayMode === 'selecting' ? 'off' : 'selecting')}
         enabledIndicators={activePanel.indicators}
         layout={layout.layout}
@@ -131,8 +134,7 @@ export default function ChartWorkspace({
         <Sidebar
           contracts={contracts}
           symbol={symbol}
-          open={watchlistOpen}
-          onToggle={toggleWatchlist}
+          renderReview={review?.renderPanel}
           onSelect={addSymbol}
           lists={lists}
           activeListId={selectedListId}

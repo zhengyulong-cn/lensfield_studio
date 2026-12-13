@@ -16,6 +16,8 @@ from app.services.data_provider.data_models import KlineData
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.kline_repository import BEIJING, get_aggregation_klines, get_klines as get_stored_klines, make_symbol, split_symbol
 from app.services.kline_aggregation import _trading_day, aggregate_by_count
+from app.infrastructure.kline_repository import get_review_klines
+from app.services.trade_review import ReviewWindow, review_window
 from app.infrastructure.future_instrument_repository import list_instruments, replace_active_instruments
 
 router = APIRouter(prefix="/futures", tags=["futures"])
@@ -169,3 +171,28 @@ async def get_klines(
         return await get_stored_klines(session, exchange, contract, data_length)
     rows = await get_aggregation_klines(session, exchange, contract, data_length * bars_per_candle + 200)
     return aggregate_by_count(rows, bars_per_candle, data_length)
+
+
+@router.get("/klines/review", summary="按交易时间读取复盘区间及成交所在 K 线")
+async def get_review_window(
+    exchange: str, contract: str, interval_seconds: int,
+    open_time: datetime, close_time: datetime | None = None,
+    session: AsyncSession = Depends(get_mysql_session),
+) -> ReviewWindow:
+    try:
+        make_symbol(exchange, contract)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if interval_seconds not in (300, 900, 1800, 3600, 10800):
+        raise HTTPException(400, "不支持该复盘周期")
+
+    def local(value: datetime) -> datetime:
+        return value.astimezone(BEIJING) if value.tzinfo else value.replace(tzinfo=BEIJING)
+
+    opened = local(open_time)
+    closed = local(close_time) if close_time else None
+    if closed and closed < opened:
+        raise HTTPException(422, "平仓时间不能早于开仓时间")
+    factor = interval_seconds // 300
+    rows = await get_review_klines(session, exchange, contract, factor, opened, closed)
+    return review_window(rows, factor, opened, closed)

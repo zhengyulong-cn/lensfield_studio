@@ -2,6 +2,7 @@ import { Checkbox, Popover } from '@radix-ui/themes'
 import {
   BarChartIcon,
   ChevronDownIcon,
+  Cross2Icon,
   CounterClockwiseClockIcon,
   MagnifyingGlassIcon,
 } from '@radix-ui/react-icons'
@@ -17,6 +18,8 @@ type Props = {
   onSearch: () => void
   replayMode: 'off' | 'selecting' | 'active'
   onReplay: () => void
+  reviewId?: number
+  onExitReview?: () => void
   enabledIndicators: string[]
   onIndicatorChange: (id: string, enabled: boolean) => void
   layout: ChartLayout
@@ -29,6 +32,8 @@ export default function Toolbar({
   onSearch,
   replayMode,
   onReplay,
+  reviewId,
+  onExitReview,
   enabledIndicators,
   onIndicatorChange,
   layout,
@@ -97,17 +102,29 @@ export default function Toolbar({
         </Popover.Content>
       </Popover.Root>
       <LayoutPicker value={layout} onChange={onLayoutChange} />
-      <button
-        type="button"
-        onClick={onReplay}
-        disabled={layout !== 'single'}
-        title={layout !== 'single' ? '回放暂不支持多图布局' : undefined}
-        aria-pressed={replayMode !== 'off'}
-        className={`${toolButton} max-sm:px-1.5 aria-pressed:bg-teal-50 aria-pressed:text-teal-800`}
-      >
-        <CounterClockwiseClockIcon />
-        回放
-      </button>
+      {reviewId !== undefined ? (
+        <button
+          type="button"
+          onClick={onExitReview}
+          aria-label="退出记录复盘"
+          title="退出记录复盘，返回最新行情"
+          className={`${toolButton} bg-teal-50 text-teal-800`}
+        >
+          复盘 #{reviewId} <Cross2Icon />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onReplay}
+          disabled={layout !== 'single'}
+          title={layout !== 'single' ? '回放暂不支持多图布局' : undefined}
+          aria-pressed={replayMode !== 'off'}
+          className={`${toolButton} max-sm:px-1.5 aria-pressed:bg-teal-50 aria-pressed:text-teal-800`}
+        >
+          <CounterClockwiseClockIcon />
+          回放
+        </button>
+      )}
     </div>
   )
 }

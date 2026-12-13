@@ -5,11 +5,14 @@ import { updateIndicators } from './indicators/chart'
 import type { IndicatorHandles } from './indicators/chart'
 import DevelopingStructureStatus from './indicators/segment/DevelopingStructureStatus'
 import type { CrosshairSync } from '../layout/crosshair-sync'
+import { attachTradeReview } from '../review/overlay'
+import type { TradeReview } from '../review/review'
 
 export type KlineChartData = CandlestickData<Time> & { volume?: number }
 
 type KlineChartProps = {
   data: KlineChartData[]
+  review?: TradeReview
   className?: string
   enabledIndicators?: string[]
   selectingReplay?: boolean
@@ -41,6 +44,7 @@ function formatTime(time: Time) {
 /** Displays one candlestick series. Data must be ordered by time with no duplicates. */
 export default function KlineChart({
   data,
+  review,
   className = '',
   enabledIndicators = noIndicators,
   selectingReplay = false,
@@ -196,6 +200,16 @@ export default function KlineChart({
         enabledIndicators,
       )
   }, [enabledIndicators])
+
+  useEffect(() => {
+    const chart = chartRef.current
+    const series = seriesRef.current
+    if (!chart || !series || !review) return
+    const dispose = attachTradeReview(chart, series, review, data.length)
+    return () => {
+      dispose?.(chartRef.current === chart)
+    }
+  }, [review, data.length])
 
   return (
     <div className={`relative size-full ${className}`}>
