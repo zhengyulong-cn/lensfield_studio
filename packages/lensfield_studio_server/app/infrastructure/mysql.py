@@ -3,10 +3,11 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from sqlalchemy import URL, text
+from sqlalchemy import URL, Connection
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import Settings
+from app.infrastructure.kline_repository import metadata
 
 
 def create_mysql_engine(settings: Settings) -> AsyncEngine:
@@ -22,12 +23,19 @@ def create_mysql_engine(settings: Settings) -> AsyncEngine:
     return create_async_engine(url, pool_pre_ping=True, pool_recycle=1800)
 
 
+def create_tables(connection: Connection) -> None:
+    # Register all tables even when running the standalone database initializer.
+    from app.infrastructure import future_instrument_repository, trade_repository, uploads, watchlist_repository
+
+    metadata.create_all(connection)
+
+
 @asynccontextmanager
 async def mysql_resource(settings: Settings) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     engine = create_mysql_engine(settings)
     try:
-        async with engine.connect() as connection:
-            await connection.execute(text("SELECT 1"))
+        async with engine.begin() as connection:
+            await connection.run_sync(create_tables)
         yield async_sessionmaker(engine, expire_on_commit=False)
     finally:
         await engine.dispose()

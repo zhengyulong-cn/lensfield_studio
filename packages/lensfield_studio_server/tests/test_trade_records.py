@@ -6,10 +6,11 @@ from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, func, inspect, select
 
 from app.infrastructure.dependencies import get_mysql_session
-from app.infrastructure.trade_repository import accounts, trade_records
+from app.infrastructure.mysql import create_tables
+from app.infrastructure.trade_repository import trade_accounts
 from app.infrastructure.uploads import uploads
 from app.middlewares.exceptions import register_exception_handlers
 from app.routers import accounts as account_routes, trade_records as record_routes, uploads as upload_routes
@@ -28,8 +29,7 @@ class JournalTests(unittest.TestCase):
         self.db = engine.connect()
         self.addCleanup(self.db.close)
         self.db.exec_driver_sql("PRAGMA foreign_keys=ON")
-        for table in (accounts, trade_records, uploads):
-            table.create(self.db)
+        create_tables(self.db)
         self.db.commit()
         self.cipher = Fernet(Fernet.generate_key())
         self.enterContext(patch("app.services.account_password.account_cipher", return_value=self.cipher))
@@ -50,13 +50,24 @@ class JournalTests(unittest.TestCase):
         }
         self.path = "/accounts/1/trade-records"
 
+    def test_records_reference_trading_accounts(self):
+        self.client.post("/accounts", json=self.account)
+        create_tables(self.db)
+        schema = inspect(self.db)
+        self.assertNotIn("accounts", schema.get_table_names())
+        self.assertEqual(self.db.scalar(select(trade_accounts.c.account)), "0001")
+        foreign_key, = schema.get_foreign_keys("trade_records")
+        self.assertEqual(foreign_key["constrained_columns"], ["account_id"])
+        self.assertEqual(foreign_key["referred_table"], "trade_accounts")
+        self.assertEqual(foreign_key["referred_columns"], ["id"])
+
     def test_account_encryption_and_password_update(self):
         result = self.client.post("/accounts", json=self.account)
         self.assertEqual(result.status_code, 201)
         self.assertEqual(result.json(), {"id": 1, "name": "主账户", "account": "0001"})
         self.assertNotIn("password", self.client.get("/accounts").text)
         self.assertNotIn("password", self.client.get("/accounts/1").text)
-        password = select(accounts.c.password_encrypted)
+        password = select(trade_accounts.c.password_encrypted)
         token = self.db.scalar(password)
         self.assertEqual(self.cipher.decrypt(token), b"secret-for-test")
         self.assertEqual(self.client.post("/accounts", json=self.account).status_code, 409)

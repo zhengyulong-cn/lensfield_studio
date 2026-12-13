@@ -9,12 +9,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.dependencies import get_mysql_session
-from app.infrastructure.trade_repository import accounts
+from app.infrastructure.trade_repository import trade_accounts
 from app.services.account_password import encrypt_password
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 Session = Annotated[AsyncSession, Depends(get_mysql_session)]
-public_fields = select(accounts.c.id, accounts.c.name, accounts.c.account)
+public_fields = select(trade_accounts.c.id, trade_accounts.c.name, trade_accounts.c.account)
 Password = Annotated[SecretStr, Field(min_length=1, max_length=256)]
 
 
@@ -30,13 +30,13 @@ class AccountCreate(AccountInput):
 
 @router.get("")
 async def list_accounts(session: Session):
-    return (await session.execute(public_fields.order_by(accounts.c.id))).mappings().all()
+    return (await session.execute(public_fields.order_by(trade_accounts.c.id))).mappings().all()
 
 
 @router.get("/{account_id}")
 async def get_account(account_id: int, session: Session):
     account = (await session.execute(
-        public_fields.where(accounts.c.id == account_id)
+        public_fields.where(trade_accounts.c.id == account_id)
     )).mappings().one_or_none()
     if account is None:
         raise HTTPException(404, "交易账户不存在")
@@ -49,11 +49,11 @@ async def save_account(body: AccountInput, session: AsyncSession, account_id: in
         values["password_encrypted"] = encrypt_password(body.password)
     try:
         if account_id is None:
-            result = await session.execute(insert(accounts).values(**values))
+            result = await session.execute(insert(trade_accounts).values(**values))
             account_id = result.inserted_primary_key[0]
         else:
             result = await session.execute(
-                update(accounts).where(accounts.c.id == account_id).values(**values)
+                update(trade_accounts).where(trade_accounts.c.id == account_id).values(**values)
             )
             if not result.rowcount:
                 raise HTTPException(404, "交易账户不存在")
@@ -77,7 +77,7 @@ async def update_account(account_id: int, body: AccountInput, session: Session):
 @router.delete("/{account_id}", status_code=204)
 async def delete_account(account_id: int, session: Session):
     try:
-        result = await session.execute(delete(accounts).where(accounts.c.id == account_id))
+        result = await session.execute(delete(trade_accounts).where(trade_accounts.c.id == account_id))
         if not result.rowcount:
             raise HTTPException(404, "交易账户不存在")
         await session.commit()

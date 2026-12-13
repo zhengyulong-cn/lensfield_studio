@@ -1,4 +1,4 @@
-"""Account and trade journal tables. Times are local to Asia/Shanghai."""
+"""Trading accounts and trade journal tables. Times are local to Asia/Shanghai."""
 
 from sqlalchemy import (
     JSON, Column, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric,
@@ -7,8 +7,8 @@ from sqlalchemy import (
 
 from app.infrastructure.kline_repository import metadata
 
-accounts = Table(
-    "accounts", metadata,
+trade_accounts = Table(
+    "trade_accounts", metadata,
     Column("id", Integer, primary_key=True),
     Column("name", String(100), nullable=False),
     Column("account", String(128), nullable=False, unique=True),
@@ -18,7 +18,7 @@ accounts = Table(
 trade_records = Table(
     "trade_records", metadata,
     Column("id", Integer, primary_key=True),
-    Column("account_id", ForeignKey("accounts.id", ondelete="RESTRICT"), nullable=False),
+    Column("account_id", ForeignKey("trade_accounts.id", ondelete="RESTRICT"), nullable=False),
     Column("contract", String(95), nullable=False),
     Column("lots", Integer, nullable=False),
     Column("direction", String(5), nullable=False),

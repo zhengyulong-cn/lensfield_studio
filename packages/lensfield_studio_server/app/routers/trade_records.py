@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.kline_repository import BEIJING
-from app.infrastructure.trade_repository import accounts, trade_records
+from app.infrastructure.trade_repository import trade_accounts, trade_records
 from app.infrastructure.uploads import replace_uploads
 
 router = APIRouter(prefix="/accounts/{account_id}/trade-records", tags=["trade-records"])
@@ -83,7 +83,7 @@ class Trade(TradeInput):
 
 
 async def require_account(session: AsyncSession, account_id: int, *, lock=False):
-    query = select(accounts.c.id).where(accounts.c.id == account_id)
+    query = select(trade_accounts.c.id).where(trade_accounts.c.id == account_id)
     if lock:
         query = query.with_for_update(read=True)
     if (await session.execute(query)).scalar_one_or_none() is None:
