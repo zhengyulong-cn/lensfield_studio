@@ -1,5 +1,12 @@
 import { Button, Checkbox, Select, Switch } from '@radix-ui/themes'
-import { CheckCircledIcon, CrossCircledIcon } from '@radix-ui/react-icons'
+import { IconAction, interactive } from '../controls'
+import {
+  CheckCircledIcon,
+  CrossCircledIcon,
+  Cross2Icon,
+  ReloadIcon,
+  TargetIcon,
+} from '@radix-ui/react-icons'
 import { useEffect, useMemo, useState } from 'react'
 import { mergeCandles } from '../market'
 import { contractLabel } from '../watchlists'
@@ -232,34 +239,34 @@ function Row({
   return (
     <tr
       hidden={!visible}
-      className={`group ${current ? 'bg-indigo-50/50' : 'bg-white hover:bg-slate-50/80'}`}
+      className={`group ${current ? 'bg-teal-50/50' : 'bg-white hover:bg-slate-50/80'}`}
     >
       <th
         scope="row"
-        className={`sticky left-0 z-10 border-b border-r border-slate-200/80 p-0 text-left align-middle shadow-[3px_0_8px_-6px_rgba(15,23,42,0.22)] ${current ? 'bg-indigo-50' : 'bg-white group-hover:bg-slate-50'}`}
+        className={`sticky left-0 z-10 border-b border-r border-slate-200/80 p-0 text-left align-middle shadow-[3px_0_8px_-6px_rgba(15,23,42,0.22)] ${current ? 'bg-teal-50' : 'bg-white group-hover:bg-slate-50'}`}
       >
         <button
           type="button"
           onClick={() => onSelect(symbol)}
           aria-current={current ? 'true' : undefined}
-          className={`relative flex min-h-16 w-full items-center gap-2 px-4 py-2.5 text-left focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 ${current ? 'text-indigo-800' : 'text-slate-800 hover:text-indigo-700'}`}
+          className={`relative flex min-h-14 w-full cursor-pointer items-center gap-1 px-3 py-2 text-left focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-500 ${current ? 'text-teal-800' : 'text-slate-800 hover:text-teal-700'}`}
         >
           {current && (
             <span
               aria-hidden="true"
-              className="absolute inset-y-2 left-0 w-0.5 rounded-r bg-indigo-500"
+              className="absolute inset-y-2 left-0 w-0.5 rounded-r bg-teal-500"
             />
           )}
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-semibold" title={name}>
               {name}
             </span>
-            <span className="mt-1 block truncate font-mono text-[11px] font-normal tracking-wide text-slate-400">
+            <span className="mt-1 block truncate font-mono text-[11px] font-normal tracking-wide text-slate-500">
               {contractLabel(symbol)}
             </span>
             {auto && (
               <span
-                className="mt-1 block truncate text-[10px] font-normal text-slate-400"
+                className="mt-1 block truncate text-[10px] font-normal text-slate-500"
                 title={five.status}
               >
                 {five.status}
@@ -267,7 +274,7 @@ function Row({
             )}
           </span>
           {current && (
-            <span className="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-medium text-indigo-600">
+            <span className="shrink-0 rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-medium text-teal-800 max-sm:hidden">
               当前
             </span>
           )}
@@ -291,7 +298,7 @@ function Row({
           {volume !== undefined &&
             (volume === 'unavailable' ? (
               <span
-                className="ml-1.5 text-slate-400"
+                className="ml-1.5 text-slate-500"
                 title="成交量数据不足"
                 aria-label="成交量数据不足"
               >
@@ -313,11 +320,21 @@ function Row({
         </td>
       ))}
       <td
-        className={`sticky right-0 z-10 border-b border-l border-slate-200 px-4 py-3 align-middle text-xs font-medium shadow-[-3px_0_8px_-6px_rgba(15,23,42,0.22)] ${current ? 'bg-indigo-50' : 'bg-white group-hover:bg-slate-50'} ${conclusion.direction === 'bullish' ? 'text-red-600' : conclusion.direction === 'bearish' ? 'text-green-700' : 'text-slate-500'}`}
+        className={`sticky right-0 z-10 border-b border-l border-slate-200 px-4 py-3 align-middle text-xs font-medium shadow-[-3px_0_8px_-6px_rgba(15,23,42,0.22)] ${current ? 'bg-teal-50' : 'bg-white group-hover:bg-slate-50'} text-slate-500`}
       >
-        {conclusion.label}
+        <span
+          className={
+            conclusion.direction === 'bullish'
+              ? 'inline-block rounded bg-red-50 px-2 py-1 font-semibold text-red-700'
+              : conclusion.direction === 'bearish'
+                ? 'inline-block rounded bg-green-50 px-2 py-1 font-semibold text-green-800'
+                : undefined
+          }
+        >
+          {conclusion.label}
+        </span>
         {conclusion.detail && (
-          <span className="mt-1 block font-normal text-slate-400">{conclusion.detail}</span>
+          <span className="mt-1 block font-normal text-slate-500">{conclusion.detail}</span>
         )}
       </td>
     </tr>
@@ -352,20 +369,16 @@ export default function OpportunityPanel({
   return (
     <aside
       aria-label="机会扫描"
-      className="absolute inset-y-0 right-11 z-10 flex w-[min(58rem,calc(100%-2.75rem))] flex-col border-l border-slate-200 bg-white shadow-lg md:static md:w-[min(58rem,65%)] md:shrink-0"
+      className="absolute inset-y-0 right-11 z-10 flex w-[min(58rem,calc(100%-2.75rem))] flex-col border-l border-slate-200 bg-white shadow-lg shadow-slate-900/5 md:static md:shadow-none md:w-[min(58rem,65%)] md:shrink-0"
     >
-      <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3">
-        <div className="mr-auto">
-          <h2 className="text-sm font-semibold text-slate-900">机会扫描</h2>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="关闭机会扫描"
-          className="rounded px-2 text-xl text-slate-400 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600"
-        >
-          ×
-        </button>
+      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2.5">
+        <h2 className="mr-auto flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <TargetIcon className="text-teal-700" />
+          机会扫描
+        </h2>
+        <IconAction label="关闭机会扫描" onClick={onClose}>
+          <Cross2Icon />
+        </IconAction>
         <div className="flex w-full flex-wrap items-center gap-3">
           <Select.Root
             value={activeListId === undefined ? undefined : String(activeListId)}
@@ -375,8 +388,12 @@ export default function OpportunityPanel({
             }}
             disabled={!lists.length}
           >
-            <Select.Trigger aria-label="选择扫描的自选列表" placeholder="暂无自选列表" />
-            <Select.Content>
+            <Select.Trigger
+              className="max-w-44! cursor-pointer!"
+              aria-label="选择扫描的自选列表"
+              placeholder="暂无自选列表"
+            />
+            <Select.Content color="teal">
               {lists.map((item) => (
                 <Select.Item value={String(item.id)} key={item.id}>
                   {item.name}
@@ -387,17 +404,21 @@ export default function OpportunityPanel({
           <Button
             type="button"
             size="2"
-            variant="soft"
+            className={interactive}
+            color="teal"
+            variant="solid"
             disabled={!list?.symbols.length}
             onClick={() => {
               setStarted(true)
               setRevision((value) => value + 1)
             }}
           >
+            <ReloadIcon />
             刷新扫描
           </Button>
           <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
             <Checkbox
+              color="teal"
               checked={opportunitiesOnly}
               onCheckedChange={(checked) => setOpportunitiesOnly(checked === true)}
             />
@@ -405,13 +426,16 @@ export default function OpportunityPanel({
           </label>
           <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
             <Checkbox
+              color="teal"
               checked={openingsOnly}
               onCheckedChange={(checked) => setOpeningsOnly(checked === true)}
             />
             只看开仓机会
           </label>
-          <label className="ml-auto flex items-center gap-2 text-xs text-slate-600">
+          <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-slate-600">
             <Switch
+              color="teal"
+              size="1"
               checked={auto}
               onCheckedChange={(checked) => {
                 setAuto(checked)
@@ -422,10 +446,10 @@ export default function OpportunityPanel({
           </label>
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <table className="w-full min-w-325 table-fixed border-separate border-spacing-0 text-left text-sm">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-contain [scrollbar-width:thin]">
+        <table className="w-full min-w-300 table-fixed border-separate border-spacing-0 text-left text-sm">
           <colgroup>
-            <col className="w-36" />
+            <col className="w-36 max-sm:w-24" />
             <col className="w-40" />
             <col className="w-48" />
             <col className="w-28" />
@@ -434,7 +458,7 @@ export default function OpportunityPanel({
             <col className="w-48" />
             <col className="w-28" />
             <col className="w-36" />
-            <col className="w-36" />
+            <col className="w-32 max-sm:w-24" />
           </colgroup>
           <thead className="sticky top-0 z-20 bg-slate-50 text-xs text-slate-500">
             <tr>
@@ -448,14 +472,14 @@ export default function OpportunityPanel({
               <th
                 colSpan={4}
                 scope="colgroup"
-                className="border-b border-slate-200 px-4 pt-3 pb-2 text-[11px] font-semibold tracking-wide text-slate-700"
+                className="border-b border-slate-200 px-4 py-2 text-xs font-semibold text-slate-800"
               >
                 30 分钟
               </th>
               <th
                 colSpan={4}
                 scope="colgroup"
-                className="border-b border-l border-slate-200 px-4 pt-3 pb-2 text-[11px] font-semibold tracking-wide text-slate-700"
+                className="border-b border-l border-slate-200 px-4 py-2 text-xs font-semibold text-slate-800"
               >
                 5 分钟
               </th>
@@ -507,7 +531,7 @@ export default function OpportunityPanel({
           </tbody>
         </table>
         {(!list?.symbols.length || !started) && (
-          <p className="px-4 py-10 text-center text-sm text-slate-400">
+          <p className="sticky left-0 px-4 py-10 text-center text-sm text-slate-500">
             {!list?.symbols.length ? '当前列表暂无合约' : '点击刷新扫描或开启自动扫描'}
           </p>
         )}

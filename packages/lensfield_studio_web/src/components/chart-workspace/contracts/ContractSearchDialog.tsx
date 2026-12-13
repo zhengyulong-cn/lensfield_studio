@@ -1,3 +1,5 @@
+import { CheckIcon, Cross2Icon, MagnifyingGlassIcon } from '@radix-ui/react-icons'
+import { IconAction } from '../controls'
 import { Dialog, TextField } from '@radix-ui/themes'
 import { useState } from 'react'
 import type { Contract } from '../watchlist/Sidebar'
@@ -52,14 +54,9 @@ export default function ContractSearchDialog({
           <Dialog.Title className="mb-0! text-base font-semibold text-slate-900">
             搜索合约
           </Dialog.Title>
-          <button
-            type="button"
-            onClick={close}
-            aria-label="关闭搜索"
-            className="rounded px-2 py-1 text-xl leading-none text-slate-400 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600"
-          >
-            ×
-          </button>
+          <IconAction label="关闭搜索" onClick={close}>
+            <Cross2Icon />
+          </IconAction>
         </div>
         <div className="px-5 pb-4">
           <label htmlFor="contract-search" className="sr-only">
@@ -70,39 +67,48 @@ export default function ContractSearchDialog({
             autoFocus
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="输入合约代码，例如 jm2701"
+            color="teal"
+            placeholder="输入合约名称或代码"
             size="3"
-          />
+          >
+            <TextField.Slot>
+              <MagnifyingGlassIcon width={18} height={18} />
+            </TextField.Slot>
+          </TextField.Root>
         </div>
         <div
-          className="min-h-40 min-w-0 flex-1 overflow-y-auto border-t border-slate-100 py-2"
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain border-t border-slate-100 p-2 [scrollbar-width:thin]"
           aria-live="polite"
         >
           {contractData.pending && (
-            <p role="status" className="px-5 py-5 text-sm text-slate-500">
+            <p role="status" className="px-3 py-6 text-center text-sm text-slate-500">
               正在加载合约…
             </p>
           )}
           {contractData.error && !contracts.length && (
-            <div role="alert" className="px-5 py-5 text-sm text-slate-500">
+            <div role="alert" className="px-3 py-6 text-center text-sm text-slate-500">
               合约加载失败。{' '}
               <button
                 type="button"
                 onClick={() => contractData.retry()}
-                className="text-indigo-700 underline underline-offset-2"
+                className="text-teal-700 underline underline-offset-2"
               >
                 重试
               </button>
             </div>
           )}
           {!contractData.pending && !contractData.error && contracts.length === 0 && (
-            <p className="px-5 py-5 text-sm text-slate-500">暂无合约数据，请先同步合约列表。</p>
+            <p className="px-3 py-6 text-center text-sm text-slate-500">
+              暂无合约数据，请先同步合约列表。
+            </p>
           )}
           {contracts.length > 0 && !term && (
-            <p className="px-5 py-5 text-sm text-slate-500">输入合约代码，查找并切换图表。</p>
+            <p className="px-3 py-6 text-center text-sm text-slate-500">
+              输入名称或代码，点击匹配的合约切换图表。
+            </p>
           )}
           {contracts.length > 0 && term && results.length === 0 && (
-            <p className="px-5 py-5 text-sm text-slate-500">没有找到匹配的合约</p>
+            <p className="px-3 py-6 text-center text-sm text-slate-500">没有找到匹配的合约</p>
           )}
           {results.map((contract) => {
             const key = contract.symbol
@@ -116,19 +122,19 @@ export default function ContractSearchDialog({
                   onSelect(key)
                   close()
                 }}
-                className="flex w-full items-center justify-between gap-3 px-5 py-2.5 text-left text-sm text-slate-800 hover:bg-slate-50 focus-visible:bg-indigo-50 focus-visible:outline-none"
+                aria-current={key === symbol ? 'true' : undefined}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left text-sm! text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-600 aria-current:bg-teal-50"
               >
-                <span>
-                  {name && name !== code ? (
-                    <>
-                      <span className="font-medium">{name}</span>
-                      <span className="ml-2 text-xs text-slate-500">{code}</span>
-                    </>
-                  ) : (
-                    code
-                  )}
+                <span className="flex min-w-0 items-center gap-3">
+                  {name && name !== code && <span className="truncate font-medium">{name}</span>}
+                  <span className="font-mono text-[13px] text-slate-600">{code}</span>
                 </span>
-                {key === symbol && <span className="text-xs text-indigo-700">当前合约</span>}
+                {key === symbol && (
+                  <span className="flex shrink-0 items-center gap-1 text-xs text-teal-700">
+                    <CheckIcon />
+                    当前合约
+                  </span>
+                )}
               </button>
             )
           })}

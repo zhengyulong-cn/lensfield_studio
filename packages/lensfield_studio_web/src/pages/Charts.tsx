@@ -1,3 +1,4 @@
+import { Spinner } from '@radix-ui/themes'
 import ChartWorkspace from '../components/chart-workspace'
 import { useReducer, useState } from 'react'
 import type { WatchlistData } from '../components/chart-workspace/types'
@@ -14,12 +15,13 @@ import {
 export default function Charts() {
   const watchlists = useWatchlists()
   return (
-    <main className="flex h-[calc(100dvh-3rem-1px)] min-h-0 shrink-0">
+    <main className="flex h-[calc(100dvh-3rem-1px)] min-h-0 min-w-0 shrink-0 overflow-hidden">
       {watchlists.pending ? (
         <div
           role="status"
           className="flex flex-1 items-center justify-center bg-white text-sm text-slate-500"
         >
+          <Spinner size="2" className="mr-2" />
           正在加载自选列表…
         </div>
       ) : (

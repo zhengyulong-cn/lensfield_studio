@@ -1,3 +1,5 @@
+import { StarFilledIcon, StarIcon, TargetIcon } from '@radix-ui/react-icons'
+import { interactive } from '../controls'
 import WatchlistPanel from './WatchlistPanel'
 import type { WatchlistPanelProps } from './WatchlistPanel'
 import { useState } from 'react'
@@ -13,6 +15,7 @@ type Props = Omit<WatchlistPanelProps, 'onClose'> & {
 }
 
 export default function Sidebar({ open, onToggle, opportunityFeed, ...watchlistProps }: Props) {
+  const tabClass = `${interactive} flex w-full flex-col items-center gap-1.5 rounded-md py-2.5 text-[11px]! leading-4! font-medium! text-slate-500 hover:bg-slate-100 aria-expanded:bg-teal-50 aria-expanded:text-teal-800`
   const [scannerOpen, setScannerOpen] = useState(false)
   const [scannerMounted, setScannerMounted] = useState(false)
   function toggleScanner() {
@@ -39,7 +42,7 @@ export default function Sidebar({ open, onToggle, opportunityFeed, ...watchlistP
       )}
       <aside
         aria-label="侧边工具栏"
-        className="z-10 w-11 shrink-0 border-l border-slate-200 bg-[#f8f9fb]"
+        className="z-10 flex w-11 shrink-0 flex-col gap-1 border-l border-slate-200 bg-slate-50/70 px-1 py-1.5"
       >
         <button
           type="button"
@@ -49,11 +52,9 @@ export default function Sidebar({ open, onToggle, opportunityFeed, ...watchlistP
           }}
           aria-expanded={open}
           aria-label="自选合约"
-          className={`mt-1 flex w-full flex-col items-center gap-1 border-l-2 py-2 text-[10px] ${open ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-transparent text-slate-500 hover:bg-slate-100'}`}
+          className={tabClass}
         >
-          <span aria-hidden="true" className="text-lg leading-none">
-            ☆
-          </span>
+          {open ? <StarFilledIcon width={17} height={17} /> : <StarIcon width={17} height={17} />}
           自选
         </button>
         <button
@@ -61,11 +62,9 @@ export default function Sidebar({ open, onToggle, opportunityFeed, ...watchlistP
           onClick={toggleScanner}
           aria-expanded={scannerOpen}
           aria-label="机会扫描"
-          className={`mt-1 flex w-full flex-col items-center gap-1 border-l-2 py-2 text-[10px] ${scannerOpen ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-transparent text-slate-500 hover:bg-slate-100'}`}
+          className={tabClass}
         >
-          <span aria-hidden="true" className="text-lg leading-none">
-            ⌕
-          </span>
+          <TargetIcon width={17} height={17} />
           <span>
             机会
             <br />

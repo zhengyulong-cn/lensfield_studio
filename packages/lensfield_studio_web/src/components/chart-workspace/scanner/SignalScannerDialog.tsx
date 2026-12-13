@@ -1,4 +1,6 @@
-import { Button, Checkbox, Dialog, IconButton, Select, Table } from '@radix-ui/themes'
+import { Cross2Icon, Crosshair2Icon, ReloadIcon } from '@radix-ui/react-icons'
+import { interactive } from '../controls'
+import { Button, Checkbox, Dialog, IconButton, Select, Spinner, Table } from '@radix-ui/themes'
 import { useState } from 'react'
 import type { Watchlist } from '../watchlists'
 import type { ScanResult, ScanSignals } from '../types'
@@ -83,20 +85,23 @@ export default function SignalScannerDialog({
       <Dialog.Content
         aria-describedby={undefined}
         maxWidth="1280px"
-        className="flex h-[min(720px,85vh)] max-h-[85vh] flex-col overflow-hidden"
+        className="flex! h-[min(720px,85dvh)] max-h-[85dvh]! flex-col overflow-hidden! max-sm:p-4!"
       >
         <div className="flex items-center justify-between">
-          <Dialog.Title className="mb-0!">技术信号扫描</Dialog.Title>
+          <Dialog.Title size="4" className="mb-0! flex items-center gap-2 text-slate-900">
+            <Crosshair2Icon width={18} height={18} className="text-teal-700" />
+            技术信号扫描
+          </Dialog.Title>
           <Dialog.Close>
             <IconButton type="button" variant="ghost" color="gray" size="2" aria-label="关闭">
-              ×
+              <Cross2Icon />
             </IconButton>
           </Dialog.Close>
         </div>
-        <p className="mt-2 text-sm text-slate-500">
+        <p className="mt-1.5 text-xs text-slate-500">
           30 分钟 K 线 · 包含形态 · MACD（4, 20, 12）· ADX
         </p>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
+        <div className="mt-4 flex flex-wrap items-center gap-3">
           <label className="text-sm font-medium" htmlFor="scan-list">
             自选列表
           </label>
@@ -108,10 +113,11 @@ export default function SignalScannerDialog({
             }}
           >
             <Select.Trigger
+              className="max-w-48! cursor-pointer!"
               id="scan-list"
               placeholder={lists.length ? '选择自选列表' : '暂无自选列表'}
             />
-            <Select.Content>
+            <Select.Content color="teal">
               {lists.map((list) => (
                 <Select.Item key={list.id} value={String(list.id)}>
                   {list.name}
@@ -119,18 +125,36 @@ export default function SignalScannerDialog({
               ))}
             </Select.Content>
           </Select.Root>
-          <Button type="button" disabled={!listId || busy} onClick={() => void scan()}>
-            {busy ? '扫描中…' : '刷新扫描'}
+          <Button
+            type="button"
+            color="teal"
+            className={interactive}
+            disabled={!listId || busy}
+            onClick={() => void scan()}
+          >
+            {busy ? (
+              <>
+                <Spinner size="1" />
+                扫描中…
+              </>
+            ) : (
+              <>
+                <ReloadIcon />
+                刷新扫描
+              </>
+            )}
           </Button>
-          <label className="flex items-center gap-2 text-sm text-slate-600">
+          <label className="flex cursor-pointer items-center gap-2 text-[13px] text-slate-600">
             <Checkbox
+              color="teal"
               checked={onlyOpportunities}
               onCheckedChange={(checked) => setOnlyOpportunities(checked === true)}
             />
             只看潜在机会
           </label>
-          <label className="flex items-center gap-2 text-sm text-slate-600">
+          <label className="flex cursor-pointer items-center gap-2 text-[13px] text-slate-600">
             <Checkbox
+              color="teal"
               checked={onlyAdxExpansion}
               onCheckedChange={(checked) => setOnlyAdxExpansion(checked === true)}
             />
@@ -143,7 +167,7 @@ export default function SignalScannerDialog({
                   localStorage.getItem(`${SCAN_CACHE_PREFIX}${listId}`) ?? 'null',
                 ) as ScanCache | null
                 return cached?.updatedAt ? (
-                  <span className="ml-auto text-xs text-slate-400">
+                  <span className="ml-auto text-xs text-slate-500 tabular-nums">
                     最近更新：
                     {new Date(cached.updatedAt).toLocaleString('zh-CN', {
                       timeZone: 'Asia/Shanghai',
@@ -160,12 +184,16 @@ export default function SignalScannerDialog({
             {error}
           </p>
         )}
-        <div className="mt-5 min-h-0 flex-1 overflow-auto rounded-lg border border-slate-200">
-          <Table.Root variant="surface" size="2" className="min-w-295">
-            <Table.Header className="sticky top-0 z-1 bg-white">
+        <div className="relative mt-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-slate-200">
+          <Table.Root
+            variant="ghost"
+            size="2"
+            className="h-full! tabular-nums [&_table]:min-w-[1060px] [&_td]:align-middle! [&_th]:align-middle!"
+          >
+            <Table.Header className="sticky top-0 z-1 bg-slate-50 text-xs text-slate-600">
               <Table.Row>
                 <Table.ColumnHeaderCell className="w-32">合约</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell className="w-40">K线时间</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell className="w-40">K 线时间</Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell className="w-96">最近包含 / 影线</Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell className="w-32">MACD 柱</Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell className="w-32">ADX 状态</Table.ColumnHeaderCell>
@@ -174,10 +202,10 @@ export default function SignalScannerDialog({
             </Table.Header>
             <Table.Body>
               {visibleRows.map((row) => (
-                <Table.Row key={`${row.exchange}:${row.contract}`}>
+                <Table.Row className="hover:bg-slate-50" key={`${row.exchange}:${row.contract}`}>
                   <Table.RowHeaderCell>
                     {row.contractName || row.contract}
-                    <span className="block text-xs text-slate-400">{row.contract}</span>
+                    <span className="block font-mono text-xs text-slate-500">{row.contract}</span>
                   </Table.RowHeaderCell>
                   <Table.Cell className="text-slate-500">
                     {row.time
@@ -196,7 +224,7 @@ export default function SignalScannerDialog({
                             {row.engulfing.signals.map((signal) => (
                               <span
                                 key={signal.marker}
-                                className="rounded bg-slate-100 px-2 py-1"
+                                className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-700"
                                 title={new Date(signal.time).toLocaleString('zh-CN', {
                                   timeZone: 'Asia/Shanghai',
                                 })}
@@ -256,7 +284,7 @@ export default function SignalScannerDialog({
             </Table.Body>
           </Table.Root>
           {!visibleRows.length && (
-            <p className="p-6 text-center text-sm text-slate-500">
+            <p className="pointer-events-none absolute inset-x-0 top-12 p-6 text-center text-sm text-slate-500">
               {rows.length && (onlyOpportunities || onlyAdxExpansion)
                 ? '当前筛选条件下没有结果'
                 : '选择自选列表后点击刷新扫描'}

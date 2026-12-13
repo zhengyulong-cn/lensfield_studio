@@ -1,3 +1,4 @@
+import { BarChartIcon } from '@radix-ui/react-icons'
 import { useState } from 'react'
 import ConfirmDialog from '../ConfirmDialog'
 import ChartGrid from './layout/ChartGrid'
@@ -94,7 +95,7 @@ export default function ChartWorkspace({
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#f5f6f9] text-slate-700">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white text-slate-700">
       <Toolbar
         period={period}
         onPeriodChange={(value) => {
@@ -122,8 +123,9 @@ export default function ChartWorkspace({
             onMove={() => {}}
             onRemove={() => {}}
           >
-            <div className="flex min-h-0 min-w-0 flex-1">
+            <div className="isolate flex min-h-0 min-w-0 flex-1">
               <ChartGrid
+                contractName={contracts.find((item) => item.symbol === symbol)?.name}
                 symbol={symbol}
                 layout={layout}
                 onLayoutAction={onLayoutAction}
@@ -134,7 +136,8 @@ export default function ChartWorkspace({
             </div>
           </WatchlistContextMenu>
         ) : (
-          <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center bg-white px-6 text-center text-sm text-slate-500">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-white px-6 text-center text-sm text-slate-500">
+            <BarChartIcon width={28} height={28} className="text-slate-400" />
             暂无选中合约，请从自选列表选择或使用搜索合约。
           </div>
         )}

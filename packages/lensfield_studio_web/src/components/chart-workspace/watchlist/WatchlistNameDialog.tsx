@@ -25,15 +25,14 @@ export default function WatchlistNameDialog({ initialName, editing, onClose, onS
     >
       <Dialog.Content maxWidth="420px">
         <Dialog.Title>{editing ? '重命名自选列表' : '新建自选列表'}</Dialog.Title>
-        <Dialog.Description size="2" mb="4">
-          输入自选列表名称。
-        </Dialog.Description>
+        <Dialog.Description className="sr-only">输入自选列表名称。</Dialog.Description>
         <form onSubmit={submit}>
           <label>
             <Text as="div" size="2" mb="2" weight="medium">
               列表名称
             </Text>
             <TextField.Root
+              color="teal"
               autoFocus
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -44,7 +43,7 @@ export default function WatchlistNameDialog({ initialName, editing, onClose, onS
             <Button type="button" variant="soft" color="gray" onClick={onClose}>
               取消
             </Button>
-            <Button type="submit" disabled={!name.trim()}>
+            <Button color="teal" type="submit" disabled={!name.trim()}>
               保存
             </Button>
           </Flex>

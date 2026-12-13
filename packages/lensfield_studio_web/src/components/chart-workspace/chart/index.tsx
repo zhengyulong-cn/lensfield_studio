@@ -69,7 +69,11 @@ export default function KlineChart({
     const chart = createChart(container, {
       width: container.clientWidth,
       height: container.clientHeight,
-      crosshair: { mode: CrosshairMode.Normal },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: '#94a3b8', labelBackgroundColor: '#334155' },
+        horzLine: { color: '#94a3b8', labelBackgroundColor: '#334155' },
+      },
       kineticScroll: { mouse: !reducedMotion.matches, touch: !reducedMotion.matches },
       layout: {
         background: { type: ColorType.Solid, color: '#ffffff' },
@@ -224,12 +228,15 @@ export default function KlineChart({
         >
           {selection && (
             <div
-              className="pointer-events-none absolute inset-y-0 border-l border-dashed border-indigo-500"
+              className="pointer-events-none absolute inset-y-0 right-0 border-l border-dashed border-teal-700 bg-teal-700/5"
               style={{ left: selection.x }}
             />
           )}
-          <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-md bg-slate-900/90 px-3 py-2 text-xs text-white shadow-sm">
-            选择回放起点 · 左键确认 · 右键或 Esc 取消
+          <div className="pointer-events-none absolute top-3 left-1/2 w-max max-w-[95%] -translate-x-1/2 rounded-lg bg-slate-900/90 px-3 py-2 text-center text-xs text-white shadow-md">
+            <span className="font-medium">选择回放起点</span>
+            <span className="ml-2 border-l border-white/25 pl-2 text-slate-200">
+              左键确认，右键或 Esc 取消
+            </span>
           </div>
         </div>
       )}

@@ -1,3 +1,12 @@
+import {
+  Cross2Icon,
+  DragHandleDots2Icon,
+  Pencil1Icon,
+  PlusIcon,
+  StarIcon,
+  TrashIcon,
+} from '@radix-ui/react-icons'
+import { IconAction } from '../controls'
 import { DragDropProvider } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
 import { Select } from '@radix-ui/themes'
@@ -77,15 +86,20 @@ export default function WatchlistPanel({
       aria-label="合约列表"
       className="absolute inset-y-0 right-11 z-10 flex min-h-0 w-[min(18rem,calc(100%-2.75rem))] flex-col border-l border-slate-200 bg-white shadow-lg shadow-slate-900/5 md:static md:w-72 md:shrink-0 md:shadow-none"
     >
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-4 text-sm text-slate-500">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-slate-200 px-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
           <Select.Root
             value={activeListId === undefined ? undefined : String(activeListId)}
             onValueChange={(value) => onListSelect(Number(value))}
             disabled={lists.length === 0}
           >
-            <Select.Trigger aria-label="选择自选列表" placeholder="暂无列表" className="max-w-36" />
-            <Select.Content>
+            <Select.Trigger
+              aria-label="选择自选列表"
+              placeholder="暂无列表"
+              variant="ghost"
+              className="mx-0! min-w-0! max-w-32! cursor-pointer! font-semibold! text-slate-900!"
+            />
+            <Select.Content color="teal">
               {lists.map((list) => (
                 <Select.Item key={list.id} value={String(list.id)}>
                   {list.name}
@@ -93,44 +107,37 @@ export default function WatchlistPanel({
               ))}
             </Select.Content>
           </Select.Root>
-          <span className="text-xs text-slate-400" aria-label={`合约数量：${symbols.length}`}>
+          <span
+            className="rounded bg-slate-100 px-1.5 text-[11px] leading-5 text-slate-600 tabular-nums"
+            aria-label={`合约数量：${symbols.length}`}
+          >
             {symbols.length}
           </span>
-          <button
-            type="button"
-            onClick={onCreateList}
-            className="text-lg text-slate-400 hover:text-indigo-600"
-            aria-label="新建自选列表"
-          >
-            +
-          </button>
-          <button
-            type="button"
+        </div>
+        <div className="flex items-center">
+          <IconAction label="新建自选列表" onClick={onCreateList}>
+            <PlusIcon />
+          </IconAction>
+          <IconAction
+            label="重命名自选列表"
             disabled={!activeList}
             onClick={() => activeList && onRenameList(activeList.id, activeList.name)}
-            className="text-slate-400 hover:text-indigo-600 disabled:opacity-30"
-            aria-label="重命名自选列表"
           >
-            ✎
-          </button>
-          <button
-            type="button"
+            <Pencil1Icon />
+          </IconAction>
+          <IconAction
+            label="删除自选列表"
+            danger
             disabled={!activeList}
             onClick={() => activeList && onDeleteList(activeList.id)}
-            className="text-slate-400 hover:text-red-600 disabled:opacity-30"
-            aria-label="删除自选列表"
           >
-            ×
-          </button>
+            <TrashIcon />
+          </IconAction>
+          <span className="mx-1 h-4 w-px bg-slate-200" />
+          <IconAction label="关闭合约列表" onClick={onClose}>
+            <Cross2Icon />
+          </IconAction>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded px-2 py-1 text-lg text-slate-400 hover:bg-slate-100"
-          aria-label="关闭合约列表"
-        >
-          ×
-        </button>
       </div>
       <DragDropProvider
         onDragStart={() => {
@@ -159,7 +166,12 @@ export default function WatchlistPanel({
           lastDropTarget.current = null
         }}
       >
-        <div className="relative z-0 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain py-1 [scrollbar-gutter:stable]">
+        <div className="relative z-0 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin]">
+          <div className="sticky top-0 z-10 grid grid-cols-[1fr_4.75rem_4.25rem] items-center border-b border-slate-100 bg-slate-50 py-1.5 pr-2.5 pl-7 text-right text-[11px] text-slate-500">
+            <span className="text-left">合约</span>
+            <span>最新价</span>
+            <span>涨跌幅</span>
+          </div>
           {symbols.map((code, index) => {
             const contractCode = contractLabel(code)
             const item = contracts.find((contract) => contract.symbol === code) ?? {
@@ -185,7 +197,13 @@ export default function WatchlistPanel({
             )
           })}
           {!symbols.length && (
-            <p className="px-4 py-6 text-center text-sm text-slate-400">当前列表暂无合约</p>
+            <div className="flex flex-col items-center gap-2 px-4 py-10 text-center text-sm text-slate-500">
+              <StarIcon width={22} height={22} className="text-slate-400" />
+              {activeList ? '当前列表暂无合约' : '暂无自选列表'}
+              <p className="text-xs">
+                {activeList ? '右键点击图表可将合约加入自选' : '点击上方加号新建自选列表'}
+              </p>
+            </div>
           )}
         </div>
       </DragDropProvider>
@@ -251,40 +269,42 @@ function SortableWatchlistItem({
       <div ref={targetRef} data-watchlist-symbol={code} className="min-w-0">
         <div
           ref={setSortableElement}
-          className={`flex items-center border-l-2 transition-[transform,box-shadow,opacity] duration-150 ${symbol === code ? 'border-indigo-500 bg-indigo-50' : 'border-transparent hover:bg-slate-50'} ${isDragging ? 'z-10 scale-[1.01] bg-white opacity-80 shadow-md' : ''}`}
+          className={`group flex items-center border-b border-l-2 border-b-slate-100 motion-safe:transition-[transform,opacity] motion-safe:duration-150 ${symbol === code ? 'border-l-teal-600 bg-teal-50' : 'border-l-transparent hover:bg-slate-50'} ${isDragging ? 'z-10 bg-white! shadow-md ring-1 ring-teal-600/30' : ''}`}
         >
           <button
             ref={handleRef}
             type="button"
             disabled={ordering}
-            aria-label={`拖动 ${code}`}
-            className="touch-pan-y cursor-grab px-3 py-3 text-slate-400 active:cursor-grabbing disabled:cursor-not-allowed"
+            aria-label={`拖动 ${contractCode}`}
+            className="flex h-11 w-[26px] shrink-0 touch-pan-y cursor-grab items-center justify-center text-slate-300 group-hover:text-slate-500 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-600 active:cursor-grabbing disabled:cursor-not-allowed"
           >
-            ⠿
+            <DragHandleDots2Icon />
           </button>
           <button
             type="button"
             onClick={() => onSelect(item.symbol)}
             aria-current={symbol === item.symbol ? 'true' : undefined}
-            className="min-w-0 flex-1 py-1 text-left text-sm text-slate-700"
+            className="grid min-w-0 flex-1 cursor-pointer grid-cols-[1fr_4.75rem_4.25rem] items-center py-1.5 pr-2.5 text-left text-[13px]! text-slate-800 tabular-nums focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-600 aria-current:text-teal-900"
           >
-            <span className="flex items-center justify-between gap-2 px-1">
-              <span className="min-w-0">
-                <span className="block truncate font-medium">{item.name}</span>
-                <span className="mt-0.5 block truncate text-xs text-slate-400">{contractCode}</span>
+            <span className="min-w-0">
+              <span className="block truncate font-medium leading-5" title={item.name}>
+                {item.name}
               </span>
-              <span
-                className={`shrink-0 text-right tabular-nums ${quoteColor}`}
-                title={
-                  quote?.time
-                    ? `行情时间：${new Date(quote.time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}`
-                    : '暂无行情'
-                }
-              >
-                <span className="block font-medium">{quote ? quote.price.toFixed(2) : '—'}</span>
-                <span className="mt-0.5 block text-xs">
-                  {change === null ? '—' : `${change > 0 ? '+' : ''}${change.toFixed(2)}%`}
-                </span>
+              <span className="block truncate font-mono text-[11px] leading-4 text-slate-500">
+                {contractCode}
+              </span>
+            </span>
+            <span
+              className={`col-span-2 grid grid-cols-subgrid items-center text-right ${quoteColor}`}
+              title={
+                quote?.time
+                  ? `行情时间：${new Date(quote.time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}`
+                  : '暂无行情'
+              }
+            >
+              <span className="font-medium">{quote ? quote.price.toFixed(2) : '—'}</span>
+              <span className="text-xs">
+                {change === null ? '—' : `${change > 0 ? '+' : ''}${change.toFixed(2)}%`}
               </span>
             </span>
           </button>

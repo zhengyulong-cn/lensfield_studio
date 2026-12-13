@@ -6,6 +6,7 @@ import { layoutCounts } from './layout'
 import { createCrosshairSync } from './crosshair-sync'
 
 type Props = {
+  contractName?: string
   symbol: string
   layout: LayoutState
   onLayoutAction: (action: LayoutAction) => void
@@ -15,6 +16,7 @@ type Props = {
 }
 
 export default function ChartGrid({
+  contractName,
   symbol,
   layout,
   onLayoutAction,
@@ -40,6 +42,7 @@ export default function ChartGrid({
           className="relative flex min-h-0 min-w-0 overflow-hidden bg-white"
         >
           <ChartPane
+            contractName={contractName}
             symbol={symbol}
             interval={panel.period}
             enabledIndicators={panel.indicators}
@@ -55,7 +58,7 @@ export default function ChartGrid({
           {layout.layout !== 'single' && panel.id === activeId && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-20 ring-1 ring-indigo-500 ring-inset"
+              className="pointer-events-none absolute inset-0 z-20 ring-1 ring-teal-600 ring-inset"
             />
           )}
         </div>

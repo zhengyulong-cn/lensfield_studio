@@ -1,3 +1,5 @@
+import { Spinner } from '@radix-ui/themes'
+import { interactive } from './controls'
 import { useEffect, useMemo, useState } from 'react'
 import KlineChart from './chart'
 import { intervals } from './config'
@@ -11,6 +13,7 @@ import type { CrosshairSync } from './layout/crosshair-sync'
 
 type ReplayMode = 'off' | 'selecting' | 'active'
 type Props = {
+  contractName?: string
   symbol: string
   interval: number
   enabledIndicators: string[]
@@ -25,6 +28,7 @@ type Props = {
 }
 
 export default function ChartPane({
+  contractName,
   symbol,
   interval,
   enabledIndicators,
@@ -40,6 +44,7 @@ export default function ChartPane({
   return (
     <ChartPaneContent
       key={`${symbol}-${interval}`}
+      contractName={contractName}
       symbol={symbol}
       interval={interval}
       enabledIndicators={enabledIndicators}
@@ -56,6 +61,7 @@ export default function ChartPane({
 }
 
 function ChartPaneContent({
+  contractName,
   symbol,
   interval,
   enabledIndicators,
@@ -95,62 +101,85 @@ function ChartPaneContent({
     return () => clearInterval(timer)
   }, [replaying, replay?.playing, replay?.speed])
 
+  const code = contractLabel(symbol)
+  const period = intervals.find((item) => item.value === interval)?.label
+  const candle = visibleCandles.at(-1)
+  const live = market.status === '实时更新'
+
   return (
     <section
-      aria-label={`K 线图，${contractLabel(symbol)}，${intervals.find((item) => item.value === interval)?.label}`}
-      className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white"
+      aria-label={`K 线图，${code}，${period}`}
+      className="@container relative flex min-h-0 min-w-0 flex-1 flex-col bg-white"
     >
-      <div className="z-[1] flex min-w-0 shrink-0 items-center gap-2 overflow-hidden px-3 py-2 text-xs whitespace-nowrap">
+      <div
+        className={`flex min-h-9 min-w-0 shrink-0 items-center gap-x-1.5 px-2 py-1 text-[11px] whitespace-nowrap tabular-nums @max-[500px]:flex-wrap @min-[575px]:gap-x-2 @min-[575px]:px-2.5 @min-[575px]:text-xs ${panelNumber && active ? 'bg-teal-50/60' : ''}`}
+      >
         {panelNumber !== undefined && (
           <button
             type="button"
             aria-label={`选择图表 ${panelNumber}`}
             aria-pressed={active}
             onClick={onSelect}
-            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium focus-visible:outline-2 focus-visible:outline-indigo-600 ${active ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}
+            className={`${interactive} size-5 shrink-0 rounded text-[11px]! font-semibold! ${active ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
           >
             {panelNumber}
           </button>
         )}
-        <span className="font-semibold text-slate-800">{contractLabel(symbol)}</span>
-        <span className="text-slate-500">
-          {intervals.find((item) => item.value === interval)?.label}
+        {contractName && contractName !== code && (
+          <span
+            className="hidden max-w-32 truncate text-sm font-semibold text-slate-950 @min-[660px]:block"
+            title={contractName}
+          >
+            {contractName}
+          </span>
+        )}
+        <span className="font-mono text-[13px] font-semibold text-slate-800">{code}</span>
+        <span className="text-slate-500">{period}</span>
+        {!replaying && market.price !== null && (
+          <span className="border-l border-slate-200 pl-2 text-slate-500">
+            最新 <b className="font-semibold text-slate-900">{market.price}</b>
+          </span>
+        )}
+        {candle && (
+          <span className="flex gap-1.5 border-slate-200 text-slate-500 @max-[500px]:order-last @max-[500px]:w-full @max-[500px]:overflow-x-auto @min-[500px]:border-l @min-[500px]:pl-2 @min-[575px]:gap-2 @min-[700px]:gap-3 [scrollbar-width:none]">
+            <span>
+              开 <b className="font-medium text-slate-700">{candle.open}</b>
+            </span>
+            <span>
+              高 <b className="font-medium text-slate-700">{candle.high}</b>
+            </span>
+            <span>
+              低 <b className="font-medium text-slate-700">{candle.low}</b>
+            </span>
+            <span>
+              收{' '}
+              <b
+                className={
+                  candle.close >= candle.open
+                    ? 'font-medium text-red-600'
+                    : 'font-medium text-green-700'
+                }
+              >
+                {candle.close}
+              </b>
+            </span>
+          </span>
+        )}
+        <span className="ml-auto flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
+          {market.fetching && !market.pending && (
+            <>
+              <Spinner size="1" />
+              更新中…
+            </>
+          )}
+          <span
+            aria-hidden="true"
+            className={`size-1.5 shrink-0 rounded-full ${replaying ? 'bg-sky-500' : live ? 'bg-teal-600' : 'bg-slate-400'}`}
+          />
+          <span className="truncate" title={replaying ? '回放中' : market.status}>
+            {replaying ? '回放中' : market.status}
+          </span>
         </span>
-        <span className="text-slate-500">
-          {replaying ? '回放中' : market.status}
-          {!replaying && market.price !== null ? ` · 最新 ${market.price}` : ''}
-        </span>
-        {visibleCandles.length
-          ? (() => {
-              const candle = visibleCandles[visibleCandles.length - 1]
-              return (
-                <span className="hidden gap-2 text-slate-500 sm:flex">
-                  <span>
-                    开 <b className="font-medium text-slate-700">{candle.open}</b>
-                  </span>
-                  <span>
-                    高 <b className="font-medium text-slate-700">{candle.high}</b>
-                  </span>
-                  <span>
-                    低 <b className="font-medium text-slate-700">{candle.low}</b>
-                  </span>
-                  <span>
-                    收{' '}
-                    <b
-                      className={
-                        candle.close >= candle.open
-                          ? 'font-medium text-red-600'
-                          : 'font-medium text-green-700'
-                      }
-                    >
-                      {candle.close}
-                    </b>
-                  </span>
-                </span>
-              )
-            })()
-          : null}
-        {market.fetching && !market.pending && <span className="text-slate-400">更新中…</span>}
       </div>
       <div className="min-h-0 flex-1">
         {market.pending && !visibleCandles.length ? (
@@ -158,6 +187,7 @@ function ChartPaneContent({
             role="status"
             className="flex h-full items-center justify-center text-sm text-slate-500"
           >
+            <Spinner size="2" className="mr-2" />
             正在加载行情…
           </div>
         ) : market.error && !visibleCandles.length ? (
@@ -169,7 +199,7 @@ function ChartPaneContent({
             <button
               type="button"
               onClick={() => market.retry()}
-              className="text-teal-700 underline underline-offset-4"
+              className={`${interactive} rounded-md bg-teal-50 px-3 py-1.5 text-sm! text-teal-800 hover:bg-teal-100`}
             >
               重试
             </button>
