@@ -1,5 +1,18 @@
 # Lensfield Studio Server
 
+## 交易记录与截图
+
+首次使用或升级时，在服务目录执行 `uv sync` 和 `uv run python -m app.init_db`，创建 `accounts`、`trade_records`、`uploads` 三张表。服务未提供登录鉴权，请仅在可信的本机环境使用，避免将接口暴露到公网。
+
+- `/api/v1/accounts` 管理交易账户。交易账号唯一，已有交易记录的账户不能直接删除。密码使用 Fernet 加密，接口不回传密码。编辑时省略 `password` 可保留原密码。
+- 默认在首次保存密码时生成服务目录下的 `.account.key`。也可在首次使用前将 `ACCOUNT_ENCRYPTION_KEY` 配置为有效的 Fernet 密钥。请将密钥与数据库分开保管并备份，迁移时沿用同一密钥。丢失或更换密钥会导致原密码无法解密。
+- `/api/v1/accounts/{account_id}/trade-records` 管理该账户的交易记录。时间按北京时间存储，未平仓时平仓时间和价格均留空。手数为正整数，开平仓价格、手续费和操作盈亏使用 JSON 数字，最多两位小数。手续费和操作盈亏按整笔交易填写，系统不会自动扣减手续费。
+- 旧版交易记录表需执行 `uv run python -m app.migrate_trade_amounts` 将价格和金额调整为 `DECIMAL(20, 2)`。若已有数据需要舍入，迁移会停止以便先核对。
+- `POST /api/v1/uploads` 使用 multipart 表单，重复提交字段 `files` 可批量上传 PNG、JPEG 或 WebP。每批最多 12 张、合计 32 MB，单张最多 8 MB、3200 万像素。通过 `GET /api/v1/uploads/{id}` 查看图片。
+- 记录的 `screenshot_ids` 按展示顺序引用上传结果，每条记录最多 12 张。图片保存在 MySQL 中，移除截图或删除记录时同步删除关联图片。未关联的临时图片在 24 小时后的下一次上传时清理。
+
+## 启动与行情服务
+
 运行 `uv sync`，复制 `.env.example` 为 `.env` 后执行 `uv run python main.py`。默认监听 `127.0.0.1:8000`，健康检查为 `GET /health`，文档位于 `/docs`。
 
 环境变量优先于项目目录下的 `.env`。`HOST`、`PORT` 和 `RELOAD` 由 `python main.py` 启动入口使用；直接运行 Uvicorn 时需使用其命令行参数设置监听地址。`/health` 仅检查应用能否响应，不检查外部服务。

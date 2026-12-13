@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     mysql_user: str = "root"
     mysql_password: SecretStr = SecretStr("")
     mysql_database: str = "lensfield_studio"
+    account_encryption_key: SecretStr | None = None
     redis_host: str = "127.0.0.1"
     redis_port: int = Field(default=6379, ge=1, le=65535)
     redis_db: int = Field(default=0, ge=0)

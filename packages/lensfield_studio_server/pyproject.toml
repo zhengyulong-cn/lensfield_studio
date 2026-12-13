@@ -4,8 +4,11 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
     "asyncmy>=0.2.18",
+    "cryptography>=51.0.1",
     "fastapi[standard]>=0.165.0",
+    "pillow>=13.0.0",
     "pydantic-settings>=2.0",
+    "python-multipart>=0.0.34",
     "redis>=8.2.0",
     "sqlalchemy[asyncio]>=2.1.9",
     "tqsdk>=3.10.6",

@@ -1,0 +1,36 @@
+"""Account and trade journal tables. Times are local to Asia/Shanghai."""
+
+from sqlalchemy import (
+    JSON, Column, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric,
+    String, Table, Text,
+)
+
+from app.infrastructure.kline_repository import metadata
+
+accounts = Table(
+    "accounts", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("name", String(100), nullable=False),
+    Column("account", String(128), nullable=False, unique=True),
+    Column("password_encrypted", LargeBinary, nullable=False),
+)
+
+trade_records = Table(
+    "trade_records", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("account_id", ForeignKey("accounts.id", ondelete="RESTRICT"), nullable=False),
+    Column("contract", String(95), nullable=False),
+    Column("lots", Integer, nullable=False),
+    Column("direction", String(5), nullable=False),
+    Column("open_time", DateTime, nullable=False),
+    Column("open_price", Numeric(20, 2), nullable=False),
+    Column("close_time", DateTime),
+    Column("close_price", Numeric(20, 2)),
+    Column("fee", Numeric(20, 2), nullable=False),
+    Column("profit", Numeric(20, 2)),
+    Column("open_reason", Text, nullable=False),
+    Column("close_reason", Text, nullable=False),
+    Column("reflection", Text, nullable=False),
+    Column("screenshot_ids", JSON, nullable=False),
+    Index("ix_trade_records_account_open", "account_id", "open_time", "id"),
+)

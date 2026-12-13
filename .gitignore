@@ -12,6 +12,7 @@ coverage/
 .env
 .env.*
 !.env.example
+.account.key
 
 # Tooling and OS files
 .DS_Store

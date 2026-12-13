@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet } from 'react-router'
 const navigation = [
   { to: '/', label: '首页', end: true },
   { to: '/charts', label: '图表', end: false },
+  { to: '/trade-records', label: '交易记录', end: false },
   { to: '/data', label: '数据管理', end: false },
 ]
 
@@ -19,9 +20,14 @@ export default function Layout() {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-sm font-semibold text-white">
               L
             </span>
-            <span className="text-sm font-semibold tracking-tight">透镜工作台</span>
+            <span className="hidden text-sm font-semibold tracking-tight sm:inline">
+              透镜工作台
+            </span>
           </Link>
-          <nav aria-label="主导航" className="flex h-full items-center gap-6">
+          <nav
+            aria-label="主导航"
+            className="flex h-full items-center gap-3 whitespace-nowrap sm:gap-6"
+          >
             {navigation.map(({ to, label, end }) => (
               <NavLink
                 key={to}
