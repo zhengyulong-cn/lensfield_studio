@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.infrastructure.dependencies import get_mysql_session
-from app.routers import data_management, signals, watchlists
+from app.routers import data_management, watchlists
 
 
 class ContractRouteTests(unittest.TestCase):
@@ -20,7 +20,6 @@ class ContractRouteTests(unittest.TestCase):
         self.app.state.realtime.symbol_lock.side_effect = lambda symbol: asyncio.Lock()
         self.app.state.realtime.set_realtime_enabled = AsyncMock()
         self.app.include_router(data_management.router)
-        self.app.include_router(signals.router)
         self.app.include_router(watchlists.router)
         self.app.dependency_overrides[get_mysql_session] = lambda: object()
         self.client = TestClient(self.app)
@@ -64,17 +63,6 @@ class ContractRouteTests(unittest.TestCase):
         realtime = self.app.state.realtime
         self.assertEqual([c.args[0] for c in realtime.mark_synchronized.call_args_list], ["DCE.a", "DCE.c"])
         realtime.refresh_symbols.assert_awaited_once()
-
-    def test_scanner_includes_name_and_distinguishes_exchange(self):
-        refs = [{"exchange": "DCE", "contract": "a2701"}, {"exchange": "CZCE", "contract": "a2701"}]
-        instruments = [{**refs[0], "contractName": "大商所合约"}, {**refs[1], "contractName": "郑商所合约"}]
-        with patch.object(signals, "get_watchlist_symbols", new_callable=AsyncMock, return_value=refs), \
-             patch.object(signals, "list_instruments", new_callable=AsyncMock, return_value=instruments), \
-             patch.object(signals, "get_aggregation_klines", new_callable=AsyncMock, return_value=[]):
-            response = self.client.post("/signals/scan", json={"watchlist_id": 1})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual([(r["exchange"], r["contract"], r["contractName"]) for r in response.json()["results"]],
-                         [("DCE", "a2701", "大商所合约"), ("CZCE", "a2701", "郑商所合约")])
 
     def test_watchlist_rejects_old_symbol_request(self):
         response = self.client.post("/watchlists/1/items", json={"symbol": "DCE.a2701"})

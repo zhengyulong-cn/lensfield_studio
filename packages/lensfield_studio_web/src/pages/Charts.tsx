@@ -4,7 +4,7 @@ import { useReducer, useState } from 'react'
 import type { WatchlistData } from '../components/chart-workspace/types'
 import { firstWatchlistSymbol } from '../components/chart-workspace/watchlists'
 import { useChartMarketData } from '../features/chart-data/useChartMarketData'
-import { scanSignals, useContracts, useWatchlists } from '../features/chart-data/workspaceData'
+import { useContracts, useWatchlists } from '../features/chart-data/workspaceData'
 import { opportunityFeed } from '../features/chart-data/opportunityFeed'
 import {
   initialLayoutState,
@@ -51,7 +51,6 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
       markets={markets}
       contracts={contracts}
       watchlists={watchlists}
-      scanSignals={scanSignals}
       opportunityFeed={opportunityFeed}
     />
   )

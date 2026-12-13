@@ -7,14 +7,7 @@ import Sidebar from './watchlist/Sidebar'
 import Toolbar from './Toolbar'
 import WatchlistContextMenu from './watchlist/WatchlistContextMenu'
 import WatchlistNameDialog from './watchlist/WatchlistNameDialog'
-import SignalScannerDialog from './scanner/SignalScannerDialog'
-import type {
-  ChartMarketData,
-  ContractData,
-  OpportunityFeed,
-  ScanSignals,
-  WatchlistData,
-} from './types'
+import type { ChartMarketData, ContractData, OpportunityFeed, WatchlistData } from './types'
 import { layoutCounts } from './layout/layout'
 import type { LayoutAction, LayoutState } from './layout/layout'
 export type { ChartLayout, ChartPanel, LayoutAction, LayoutState } from './layout/layout'
@@ -25,8 +18,6 @@ export type {
   KlineChartData,
   LiveCandle,
   Quote,
-  ScanResult,
-  ScanSignals,
   Watchlist,
   WatchlistCommand,
   WatchlistData,
@@ -40,7 +31,6 @@ export type ChartWorkspaceProps = {
   contracts: ContractData
   markets: Record<number, ChartMarketData>
   watchlists: WatchlistData
-  scanSignals: ScanSignals
   opportunityFeed: OpportunityFeed
 }
 
@@ -52,7 +42,6 @@ export default function ChartWorkspace({
   contracts: contractData,
   markets,
   watchlists,
-  scanSignals,
   opportunityFeed,
 }: ChartWorkspaceProps) {
   const contracts = contractData.items
@@ -71,7 +60,6 @@ export default function ChartWorkspace({
     setReplayState({ key: replayKey, mode })
   const [watchlistOpen, setWatchlistOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [scanOpen, setScanOpen] = useState(false)
   const [activeListId, setActiveListId] = useState<number>()
   const [ordering, setOrdering] = useState(false)
   const [nameDialog, setNameDialog] = useState<{ id?: number; name: string } | null>(null)
@@ -103,7 +91,6 @@ export default function ChartWorkspace({
           onLayoutAction({ type: 'period', period: value })
         }}
         onSearch={() => setSearchOpen(true)}
-        onScan={() => setScanOpen(true)}
         replayMode={replayMode}
         onReplay={() => setReplayMode(replayMode === 'selecting' ? 'off' : 'selecting')}
         enabledIndicators={activePanel.indicators}
@@ -183,15 +170,6 @@ export default function ChartWorkspace({
         contractData={contractData}
         symbol={symbol}
       />
-      {scanOpen && (
-        <SignalScannerDialog
-          open
-          onClose={() => setScanOpen(false)}
-          lists={lists}
-          initialListId={selectedListId}
-          scanSignals={scanSignals}
-        />
-      )}
       {nameDialog && (
         <WatchlistNameDialog
           initialName={nameDialog.name}

@@ -26,8 +26,3 @@ async def get_selected_symbols(session: AsyncSession, list_ids: list[int]) -> li
     rows = (await session.execute(select(watchlists.c.contracts).where(watchlists.c.id.in_(list_ids)))).scalars().all()
     pairs = sorted({(item["exchange"], item["contract"]) for items in rows for item in (items or [])})
     return [{"exchange": exchange, "contract": contract} for exchange, contract in pairs]
-
-
-async def get_watchlist_symbols(session: AsyncSession, list_id: int) -> list[dict[str, str]] | None:
-    row = (await session.execute(select(watchlists.c.contracts).where(watchlists.c.id == list_id))).scalar_one_or_none()
-    return None if row is None else list(row or [])

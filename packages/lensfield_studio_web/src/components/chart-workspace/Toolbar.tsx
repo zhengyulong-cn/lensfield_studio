@@ -3,7 +3,6 @@ import {
   BarChartIcon,
   ChevronDownIcon,
   CounterClockwiseClockIcon,
-  Crosshair2Icon,
   MagnifyingGlassIcon,
 } from '@radix-ui/react-icons'
 import { interactive, toolButton } from './controls'
@@ -16,7 +15,6 @@ type Props = {
   period: number
   onPeriodChange: (period: number) => void
   onSearch: () => void
-  onScan: () => void
   replayMode: 'off' | 'selecting' | 'active'
   onReplay: () => void
   enabledIndicators: string[]
@@ -29,7 +27,6 @@ export default function Toolbar({
   period,
   onPeriodChange,
   onSearch,
-  onScan,
   replayMode,
   onReplay,
   enabledIndicators,
@@ -38,7 +35,7 @@ export default function Toolbar({
   onLayoutChange,
 }: Props) {
   return (
-    <div className="flex shrink-0 items-center gap-1 overflow-x-auto max-[900px]:flex-wrap border-b border-slate-200 bg-white px-2 py-1.5 whitespace-nowrap [scrollbar-width:thin]">
+    <div className="flex shrink-0 items-center gap-1 overflow-x-auto max-[800px]:flex-wrap border-b border-slate-200 bg-white px-2 py-1.5 whitespace-nowrap [scrollbar-width:thin]">
       <button
         type="button"
         onClick={onSearch}
@@ -62,7 +59,7 @@ export default function Toolbar({
           </button>
         ))}
       </div>
-      <span className="mx-1.5 h-5 w-px shrink-0 bg-slate-200 max-[900px]:h-0 max-[900px]:basis-full max-[900px]:mx-0" />
+      <span className="mx-1.5 h-5 w-px shrink-0 bg-slate-200 max-[800px]:h-0 max-[800px]:basis-full max-[800px]:mx-0" />
       <Popover.Root>
         <Popover.Trigger>
           <button type="button" className={`${toolButton} max-sm:px-1.5`}>
@@ -110,17 +107,6 @@ export default function Toolbar({
       >
         <CounterClockwiseClockIcon />
         回放
-      </button>
-      <button
-        type="button"
-        onClick={onScan}
-        aria-haspopup="dialog"
-        className={`${interactive} ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-teal-50 px-1.5 text-[13px]! sm:px-3 font-medium! text-teal-800 hover:bg-teal-100`}
-      >
-        <Crosshair2Icon width={16} height={16} />
-        <span>
-          <span className="max-sm:sr-only">技术信号</span>扫描
-        </span>
       </button>
     </div>
   )

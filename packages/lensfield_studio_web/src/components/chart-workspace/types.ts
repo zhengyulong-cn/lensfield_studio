@@ -4,26 +4,6 @@ export type { KlineChartData } from './chart'
 export type Contract = { symbol: string; name: string }
 export type Watchlist = { id: number; name: string; symbols: string[] }
 
-type Signal = { marker: string; markerLabel?: string; time: string; distance: number }
-export type ScanResult = {
-  exchange: string
-  contract: string
-  contractName: string
-  time?: string
-  error?: string
-  engulfing?: { signals: Signal[]; shadow_ready: boolean }
-  macd?: { state: string; stateLabel?: string }
-  adx?: { state: string; stateLabel?: string; adx?: number | string; mode?: string }
-  conclusion?: {
-    state: string
-    stateLabel?: string
-    marker?: string
-    markerLabel?: string
-    distance?: number
-    time?: string
-  }
-}
-
 export type ContractData = {
   items: Contract[]
   pending: boolean
@@ -60,7 +40,6 @@ export type WatchlistData = {
     onQuote: (symbol: string, quote: Quote) => void,
   ) => () => void
 }
-export type ScanSignals = (watchlistId: number) => Promise<ScanResult[]>
 export type OpportunityFeed = (
   symbol: string,
   interval: number,

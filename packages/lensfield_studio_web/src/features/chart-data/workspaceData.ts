@@ -8,7 +8,6 @@ import {
 import type {
   ContractData,
   Quote,
-  ScanSignals,
   WatchlistCommand,
   WatchlistData,
 } from '../../components/chart-workspace/types'
@@ -170,16 +169,4 @@ export function useWatchlists(): WatchlistData & { pending: boolean } {
     change,
     subscribeQuotes,
   }
-}
-
-export const scanSignals: ScanSignals = async (watchlistId) => {
-  const response = await fetch('/api/v1/signals/scan', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ watchlist_id: watchlistId }),
-  })
-  const result = await response.json()
-  if (!response.ok)
-    throw new Error(typeof result.message === 'string' ? result.message : '扫描失败')
-  return result.results
 }
