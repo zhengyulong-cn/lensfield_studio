@@ -4,6 +4,7 @@ import { contractRef } from '../../components/chart-workspace/watchlists'
 import { normalizeKline } from './kline'
 import type { ApiKline } from './kline'
 import { request } from '../../apis/request'
+import { canReconnect } from '../auth/session'
 import type { Trade } from '../trade-records/model'
 import type { TradeReview } from '../../components/chart-workspace/review/review'
 import type {
@@ -22,9 +23,7 @@ export async function fetchKlines(
     interval_seconds: String(interval),
     data_length: '1000',
   })
-  const response = await fetch(`/api/v1/futures/klines?${params}`, { signal })
-  if (!response.ok) throw new Error(`行情请求失败（${response.status}）`)
-  const rows: ApiKline[] = await response.json()
+  const rows = await request<ApiKline[]>(`/futures/klines?${params}`, { signal })
   return normalizeHistory(rows)
 }
 
@@ -164,8 +163,9 @@ export function useChartMarketData(
           void refetch()
         }
       }
-      current.onclose = () => {
-        if (!stopped) {
+      current.onclose = async () => {
+        if (stopped) return
+        if ((await canReconnect()) && !stopped) {
           update({ status: '已断开，重连中' })
           timer = setTimeout(connect, 3000)
         }

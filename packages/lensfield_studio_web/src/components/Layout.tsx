@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router'
+import UserMenu from '../features/auth/UserMenu'
 
 const navigation = [
   { to: '/', label: '首页', end: true },
@@ -11,7 +12,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col">
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
-        <div className="flex h-12 max-w-6xl gap-4 px-2">
+        <div className="flex h-12 gap-2 px-2 sm:gap-4 sm:pr-4">
           <Link
             to="/"
             className="flex shrink-0 items-center gap-2.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-700"
@@ -26,7 +27,7 @@ export default function Layout() {
           </Link>
           <nav
             aria-label="主导航"
-            className="flex h-full items-center gap-3 whitespace-nowrap sm:gap-6"
+            className="flex h-full min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap sm:gap-6 [scrollbar-width:none]"
           >
             {navigation.map(({ to, label, end }) => (
               <NavLink
@@ -41,6 +42,7 @@ export default function Layout() {
               </NavLink>
             ))}
           </nav>
+          <UserMenu />
         </div>
       </header>
       <Outlet />

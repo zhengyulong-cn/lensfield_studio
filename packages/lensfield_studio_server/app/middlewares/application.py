@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 from app.config import get_settings
 from app.middlewares.exceptions import register_exception_handlers
+from app.middlewares.auth import SessionMiddleware
 from app.middlewares.infrastructure import infrastructure_lifespan
 from app.middlewares.logging_config import configure_logging
 from app.services.data_provider import DataProvider
@@ -35,6 +36,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
+    app.add_middleware(SessionMiddleware, settings=settings)
     register_exception_handlers(app)
     app.include_router(api_router)
 

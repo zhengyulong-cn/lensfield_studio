@@ -77,6 +77,7 @@ async def stream_futures(websocket: WebSocket, exchange: str, contract: str, int
     queue = asyncio.Queue(maxsize=256)
     service.listeners.setdefault(symbol, set()).add(queue)
     receiver = asyncio.create_task(websocket.receive())
+    pending_event = None
     try:
         latest = await service.redis.get(f"market:tqsdk:quote:last:{symbol}")
         if not latest:
@@ -120,6 +121,8 @@ async def stream_futures(websocket: WebSocket, exchange: str, contract: str, int
         pass
     finally:
         receiver.cancel()
+        if pending_event:
+            pending_event.cancel()
         service.listeners[symbol].discard(queue)
         if not service.listeners[symbol]:
             del service.listeners[symbol]

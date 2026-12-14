@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
+import { request as apiRequest } from '../../apis/request'
 import { contractKey, contractRef } from '../../components/chart-workspace/watchlists'
 import { updateInBatches, type UpdateResult } from './batch-update'
 import { mergeContracts, type Instrument, type KlineStats, type Watchlist } from './contracts'
@@ -13,16 +14,10 @@ type Operation =
   | { type: 'update'; keys: string[] }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/v1/${path}`, {
+  return apiRequest<T>(`/${path}`, {
     ...options,
     headers: options?.body ? { 'Content-Type': 'application/json' } : undefined,
   })
-  if (!response.ok) {
-    const body = await response.json().catch(() => null)
-    const reason = body?.message ?? body?.detail
-    throw new Error(typeof reason === 'string' ? reason : `请求失败（${response.status}）`)
-  }
-  return response.json()
 }
 
 function contractPath(key: string) {

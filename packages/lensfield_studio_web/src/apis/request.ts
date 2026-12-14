@@ -1,14 +1,50 @@
+let csrfToken: string | null = null
+
+export function setCsrfToken(token: string | null) {
+  csrfToken = token
+}
+
+export class ApiError extends Error {
+  status: number
+  code: string
+
+  constructor(message: string, status: number, code: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`/api/v1${path}`, options)
+  const headers = new Headers(options.headers)
+  const token = csrfToken
+  if (token && !['GET', 'HEAD', 'OPTIONS'].includes(options.method?.toUpperCase() ?? 'GET')) {
+    headers.set('X-CSRF-Token', token)
+  }
+  const response = await fetch(`/api/v1${path}`, {
+    ...options,
+    credentials: 'same-origin',
+    headers,
+  })
   if (response.status === 204) return undefined as T
   const body = await response.json().catch(() => null)
   if (!response.ok) {
     const detail = body?.details?.[0]?.message
     const message = detail ?? body?.message ?? body?.detail
-    throw new Error(
+    if (
+      typeof window !== 'undefined' &&
+      token === csrfToken &&
+      !path.startsWith('/auth/') &&
+      (response.status === 401 || body?.code === 'csrf_invalid')
+    ) {
+      window.dispatchEvent(new Event('lensfield:check-session'))
+    }
+    throw new ApiError(
       typeof message === 'string'
         ? message.replace(/^Value error, /, '')
         : `请求失败（${response.status}）`,
+      response.status,
+      body?.code ?? 'request_failed',
     )
   }
   if (body === null) throw new Error('服务返回了无效数据，请重试')

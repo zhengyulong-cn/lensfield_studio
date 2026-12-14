@@ -1,5 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
+import { request } from '../../apis/request'
+import { canReconnect } from '../auth/session'
 import {
   contractKey,
   contractRef,
@@ -16,10 +18,10 @@ export function useContracts(): ContractData {
   const query = useQuery({
     queryKey: ['futures-contracts', 'workspace'],
     queryFn: async ({ signal }) => {
-      const response = await fetch('/api/v1/futures/contracts', { signal })
-      if (!response.ok) throw new Error('获取合约列表失败')
-      const rows: { exchange: string; contract: string; contractName: string }[] =
-        await response.json()
+      const rows = await request<{ exchange: string; contract: string; contractName: string }[]>(
+        '/futures/contracts',
+        { signal },
+      )
       return rows.map((row) => ({ symbol: contractKey(row), name: row.contractName }))
     },
     staleTime: 5 * 60 * 1000,
@@ -35,17 +37,10 @@ export function useContracts(): ContractData {
 }
 
 async function watchlistRequest<T>(path = '', options?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/v1/watchlists${path}`, {
+  return request<T>(`/watchlists${path}`, {
     ...options,
     headers: { 'Content-Type': 'application/json', ...options?.headers },
   })
-  if (!response.ok) {
-    const body = await response.json().catch(() => null)
-    throw new Error(
-      typeof body?.message === 'string' ? body.message : `请求失败（${response.status}）`,
-    )
-  }
-  return response.status === 204 ? (undefined as T) : response.json()
 }
 
 export function subscribeQuotes(
@@ -86,8 +81,9 @@ export function subscribeQuotes(
         return
       }
     }
-    socket.onclose = () => {
-      if (!stopped)
+    socket.onclose = async () => {
+      if (stopped) return
+      if ((await canReconnect()) && !stopped)
         timers.set(
           code,
           setTimeout(() => {

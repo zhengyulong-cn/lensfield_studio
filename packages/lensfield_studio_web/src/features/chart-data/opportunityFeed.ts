@@ -2,6 +2,7 @@ import { contractRef } from '../../components/chart-workspace/watchlists'
 import type { OpportunityFeed } from '../../components/chart-workspace/types'
 import { normalizeKline } from './kline'
 import { fetchKlines } from './useChartMarketData'
+import { canReconnect } from '../auth/session'
 
 // Limit concurrent history requests when a large watchlist is scanned.
 let running = 0
@@ -81,8 +82,9 @@ export const opportunityFeed: OpportunityFeed = (symbol, interval, onUpdate) => 
         /* Ignore malformed messages. */
       }
     }
-    current.onclose = () => {
-      if (!stopped) {
+    current.onclose = async () => {
+      if (stopped) return
+      if ((await canReconnect()) && !stopped) {
         onUpdate({ live: null, status: '连接断开，重连中' })
         timer = setTimeout(connect, 3000)
       }
