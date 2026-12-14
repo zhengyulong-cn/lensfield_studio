@@ -1,8 +1,12 @@
 import { Spinner } from '@radix-ui/themes'
 import ChartWorkspace from '../components/chart-workspace'
-import { useReducer, useState } from 'react'
+import { useMemo, useReducer, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import PositionPanel from '../features/positions/PositionPanel'
+import PositionSummary from '../features/positions/PositionSummary'
+import { positionsQuery } from '../features/positions/api'
 import type { WatchlistData } from '../components/chart-workspace/types'
-import { firstWatchlistSymbol } from '../components/chart-workspace/watchlists'
+import { contractKey, firstWatchlistSymbol } from '../components/chart-workspace/watchlists'
 import { useChartMarketData } from '../features/chart-data/useChartMarketData'
 import { useContracts, useWatchlists } from '../features/chart-data/workspaceData'
 import { opportunityFeed } from '../features/chart-data/opportunityFeed'
@@ -46,12 +50,41 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
   const market180 = useChartMarketData(symbol, 10800, !!symbol && periods.has(10800), trade)
   const markets = { 300: market5, 900: market15, 1800: market30, 3600: market60, 10800: market180 }
   const contracts = useContracts()
+  const { data } = useQuery(positionsQuery)
+  const positions = useMemo(
+    () => data?.filter((p) => !p.closed_at && contractKey(p) === symbol) ?? [],
+    [data, symbol],
+  )
+  const levels = useMemo(
+    () =>
+      positions.flatMap((p) => {
+        const prefix = positions.length > 1 ? '#' + p.id + ' ' : ''
+        return [
+          { title: prefix + '成本', price: p.cost, color: '#1d4ed8' },
+          { title: prefix + '止损', price: p.stop_price, color: '#b45309' },
+        ]
+      }),
+    [positions],
+  )
+  function selectContract(value: string) {
+    exitReview()
+    setSymbol(value)
+  }
   return (
     <ChartWorkspace
       symbol={symbol}
-      onSymbolChange={(value) => {
-        exitReview()
-        setSymbol(value)
+      onSymbolChange={selectContract}
+      positions={{
+        summary: positions.length > 0 && <PositionSummary symbol={symbol} positions={positions} />,
+        levels,
+        renderPanel: (close) => (
+          <PositionPanel
+            lists={watchlists.lists}
+            symbol={symbol}
+            onSelect={selectContract}
+            onClose={close}
+          />
+        ),
       }}
       review={{
         selectedId: trade?.id,

@@ -18,7 +18,12 @@ async function withSlot<T>(operation: () => Promise<T>): Promise<T> {
   }
 }
 
-export const opportunityFeed: OpportunityFeed = (symbol, interval, onUpdate) => {
+export function opportunityFeed(
+  symbol: string,
+  interval: number,
+  onUpdate: Parameters<OpportunityFeed>[2],
+  onQuote?: (price: number, time: number | null) => void,
+) {
   let stopped = false
   let socket: WebSocket | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -27,6 +32,7 @@ export const opportunityFeed: OpportunityFeed = (symbol, interval, onUpdate) => 
   const controller = new AbortController()
   async function history() {
     const current = ++version
+    if (current > 1) onUpdate({ refreshing: true })
     try {
       const rows = await withSlot(() => fetchKlines(symbol, interval, controller.signal))
       if (!stopped && current === version) onUpdate({ history: rows, error: '' })
@@ -42,6 +48,8 @@ export const opportunityFeed: OpportunityFeed = (symbol, interval, onUpdate) => 
       `${scheme}//${location.host}/api/v1/futures/stream?${new URLSearchParams({ ...contractRef(symbol), interval_seconds: String(interval) })}`,
     )
     socket = current
+    // The server sends a cached quote before the initial status on every connection.
+    let initialized = false
     current.onopen = () => {
       if (stopped) {
         current.close()
@@ -55,7 +63,12 @@ export const opportunityFeed: OpportunityFeed = (symbol, interval, onUpdate) => 
       if (stopped) return
       try {
         const message = JSON.parse(event.data)
-        if (message.type === 'kline') {
+        if (message.type === 'status') initialized = true
+        if (onQuote && (message.type === 'tick' || message.type === 'quote')) {
+          const time = Date.parse(message.time) / 1000
+          if (Number.isFinite(message.last_price) && message.last_price > 0)
+            onQuote(message.last_price, initialized && Number.isFinite(time) ? time : null)
+        } else if (message.type === 'kline') {
           const candle = normalizeKline(message.data)
           if (!candle) return
           const parsed =

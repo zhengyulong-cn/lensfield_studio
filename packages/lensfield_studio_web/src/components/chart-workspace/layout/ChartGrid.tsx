@@ -6,6 +6,7 @@ import { layoutCounts } from './layout'
 import { createCrosshairSync } from './crosshair-sync'
 
 type Props = {
+  levels?: import('../chart').PriceLevel[]
   contractName?: string
   symbol: string
   layout: LayoutState
@@ -16,6 +17,7 @@ type Props = {
 }
 
 export default function ChartGrid({
+  levels,
   contractName,
   symbol,
   layout,
@@ -42,6 +44,7 @@ export default function ChartGrid({
           className="relative flex min-h-0 min-w-0 overflow-hidden bg-white"
         >
           <ChartPane
+            levels={levels}
             contractName={contractName}
             symbol={symbol}
             interval={panel.period}
