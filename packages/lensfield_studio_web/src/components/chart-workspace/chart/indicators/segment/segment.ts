@@ -15,6 +15,7 @@ export type DevelopingSegment = {
   from: ConfirmedPoint
   to: { index: number; price: number }
   replacesLastSegment: boolean
+  insufficientDistance: boolean
 }
 
 const LEFT_BARS = 4
@@ -45,7 +46,7 @@ export function isConfirmedLow(bars: Candle[], currentIndex: number, ema: number
   return true
 }
 
-/** Sample standard deviation of the most recent 150 candle body sizes. */
+/** Sample standard deviation of the most recent candle body sizes. */
 export function calculatePivotTolerance(bodies: number[], currentIndex: number): number | null {
   if (currentIndex < PIVOT_TOLERANCE_PERIOD - 1) return null
   const sample = bodies.slice(currentIndex - PIVOT_TOLERANCE_PERIOD + 1, currentIndex + 1)
@@ -133,7 +134,7 @@ export function calculateSegments(
   return pivots
 }
 
-/** Derive the current provisional leg without changing confirmed pivots. */
+/** The confirmed endpoint anchors the search even when a new extreme appears. */
 export function calculateDevelopingSegment(
   bars: Candle[],
   pivots: SegmentPivot[],
@@ -150,16 +151,27 @@ export function calculateDevelopingSegment(
     last.index >= currentIndex
   )
     return null
-  const price = bars[currentIndex].close
-  const breaksEnd = last.kind === 1 ? price > last.price : price < last.price
-  const reversesFromEnd = last.kind === 1 ? price < last.price : price > last.price
+  const ema = calculateEma(bars, 20)
+  let crossed = false
+  let highIndex = last.index
+  let lowIndex = last.index
+  for (let i = last.index + 1; i <= currentIndex; i++) {
+    const bar = bars[i]
+    if (last.kind === -1 ? bar.high > ema[i].value : bar.low < ema[i].value) crossed = true
+    if (bar.high > bars[highIndex].high) highIndex = i
+    if (bar.low < bars[lowIndex].low) lowIndex = i
+  }
 
-  if (breaksEnd) {
-    return { from: previous, to: { index: currentIndex, price }, replacesLastSegment: true }
+  const from = crossed ? last : previous
+  const index = from.kind === -1 ? highIndex : lowIndex
+  if (index - from.index <= MINIMUM_DISTANCE) {
+    return { from: previous, to: last, replacesLastSegment: true, insufficientDistance: true }
   }
-  if (!reversesFromEnd) return null
-  if (currentIndex - last.index < MINIMUM_DISTANCE + 1) {
-    return { from: previous, to: last, replacesLastSegment: true }
+  const price = from.kind === -1 ? bars[index].high : bars[index].low
+  return {
+    from,
+    to: index === last.index ? last : { index, price },
+    replacesLastSegment: !crossed,
+    insufficientDistance: false,
   }
-  return { from: last, to: { index: currentIndex, price }, replacesLastSegment: false }
 }
