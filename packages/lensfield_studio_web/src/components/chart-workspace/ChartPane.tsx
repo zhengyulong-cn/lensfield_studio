@@ -1,7 +1,7 @@
 import { Spinner } from '@radix-ui/themes'
 import { interactive } from './controls'
 import { useEffect, useMemo, useState } from 'react'
-import KlineChart from './chart'
+import KlineChart, { type KlineChartData } from './chart'
 import { intervals } from './config'
 import { contractLabel } from './watchlists'
 import { mergeCandles } from './market'
@@ -9,7 +9,7 @@ import type { ChartMarketData } from './types'
 import ReplayControls from './replay/ReplayControls'
 import { advanceReplay, rewindReplay, startReplay } from './replay/replay'
 import type { ReplayState } from './replay/replay'
-import type { CrosshairSync } from './layout/crosshair-sync'
+import { resolveCrosshairBar, type CrosshairSync } from './layout/crosshair-sync'
 import { reviewWarning } from './review/review'
 
 type ReplayMode = 'off' | 'selecting' | 'active'
@@ -44,7 +44,7 @@ export default function ChartPane({
 }: Props) {
   return (
     <ChartPaneContent
-      key={`${symbol}-${interval}`}
+      key={`${symbol}-${interval}-${market.review?.id ?? 'live'}`}
       contractName={contractName}
       symbol={symbol}
       interval={interval}
@@ -76,6 +76,7 @@ function ChartPaneContent({
   panelId,
 }: Props) {
   const [replay, setReplay] = useState<ReplayState | null>(null)
+  const [crosshairTime, setCrosshairTime] = useState<KlineChartData['time'] | null>(null)
   const candles = useMemo(
     () => mergeCandles(market.history, market.live),
     [market.history, market.live],
@@ -104,7 +105,12 @@ function ChartPaneContent({
 
   const code = contractLabel(symbol)
   const period = intervals.find((item) => item.value === interval)?.label
-  const candle = visibleCandles.at(-1)
+  // Resolve against the current frame so live replacements and replay steps stay in sync.
+  const hovered =
+    crosshairTime === null
+      ? null
+      : resolveCrosshairBar(visibleCandles, crosshairTime, interval, interval)
+  const candle = hovered ?? visibleCandles.at(-1)
   const live = market.status === '实时更新'
   const warning = market.review && reviewWarning(market.review)
 
@@ -114,7 +120,7 @@ function ChartPaneContent({
       className="@container relative flex min-h-0 min-w-0 flex-1 flex-col bg-white"
     >
       <div
-        className={`flex min-h-9 min-w-0 shrink-0 items-center gap-x-1.5 px-2 py-1 text-[11px] whitespace-nowrap tabular-nums @max-[500px]:flex-wrap @min-[575px]:gap-x-2 @min-[575px]:px-2.5 @min-[575px]:text-xs ${panelNumber && active ? 'bg-teal-50/60' : ''}`}
+        className={`flex min-h-9 min-w-0 shrink-0 items-center gap-x-1.5 gap-y-0.5 px-2 py-1 text-[11px] whitespace-nowrap tabular-nums @max-[820px]:flex-wrap @min-[575px]:gap-x-2 @min-[575px]:px-2.5 @min-[575px]:text-xs ${panelNumber && active ? 'bg-teal-50/60' : ''}`}
       >
         {panelNumber !== undefined && (
           <button
@@ -147,8 +153,8 @@ function ChartPaneContent({
             持仓覆盖 {market.review.close.index - market.review.open.index + 1} 根 K 线
           </span>
         )}
-        {candle && !market.review && (
-          <span className="flex gap-1.5 border-slate-200 text-slate-500 @max-[500px]:order-last @max-[500px]:w-full @max-[500px]:overflow-x-auto @min-[500px]:border-l @min-[500px]:pl-2 @min-[575px]:gap-2 @min-[700px]:gap-3 [scrollbar-width:none]">
+        {candle && (
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-slate-200 text-slate-500 @max-[820px]:order-last @max-[820px]:w-full @min-[575px]:gap-x-3 @min-[820px]:border-l @min-[820px]:pl-2">
             <span>
               开 <b className="font-medium text-slate-700">{candle.open}</b>
             </span>
@@ -169,6 +175,14 @@ function ChartPaneContent({
               >
                 {candle.close}
               </b>
+            </span>
+            <span className="flex gap-x-2 @max-[440px]:basis-full @min-[575px]:gap-x-3">
+              <span>
+                成交量 <b className="font-medium text-slate-700">{candle.volume ?? '—'}</b>
+              </span>
+              <span>
+                持仓量 <b className="font-medium text-slate-700">{candle.hold ?? '—'}</b>
+              </span>
             </span>
           </span>
         )}
@@ -213,11 +227,11 @@ function ChartPaneContent({
           </div>
         ) : visibleCandles.length ? (
           <KlineChart
-            key={`${symbol}-${interval}-${market.review?.id ?? 'live'}`}
             data={visibleCandles}
             review={market.review}
             enabledIndicators={enabledIndicators}
             crosshairSync={crosshairSync}
+            onCrosshairTime={setCrosshairTime}
             panelId={panelId}
             interval={interval}
             selectingReplay={replayMode === 'selecting'}

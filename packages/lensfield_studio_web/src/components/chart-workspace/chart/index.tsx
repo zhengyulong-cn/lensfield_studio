@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react'
 import { updateIndicators } from './indicators/chart'
 import type { IndicatorHandles } from './indicators/chart'
 import DevelopingStructureStatus from './indicators/segment/DevelopingStructureStatus'
-import type { CrosshairSync } from '../layout/crosshair-sync'
+import { createCrosshairSync, type CrosshairSync } from '../layout/crosshair-sync'
 import { attachTradeReview } from '../review/overlay'
 import type { TradeReview } from '../review/review'
 
-export type KlineChartData = CandlestickData<Time> & { volume?: number }
+export type KlineChartData = CandlestickData<Time> & { volume?: number; hold?: number }
 
 type KlineChartProps = {
   data: KlineChartData[]
@@ -20,6 +20,7 @@ type KlineChartProps = {
   onReplaySelect?: (index: number) => void
   onReplayCancel?: () => void
   crosshairSync?: CrosshairSync
+  onCrosshairTime?: (time: Time | null) => void
   panelId: number
   interval: number
 }
@@ -52,6 +53,7 @@ export default function KlineChart({
   onReplaySelect,
   onReplayCancel,
   crosshairSync,
+  onCrosshairTime,
   panelId,
   interval,
 }: KlineChartProps) {
@@ -158,25 +160,30 @@ export default function KlineChart({
     const chart = chartRef.current
     const series = seriesRef.current
     const container = containerRef.current
-    if (!crosshairSync || !chart || !series || !container) return
-    return crosshairSync.register({
+    if (!chart || !series || !container) return
+    const sync = crosshairSync ?? createCrosshairSync()
+    return sync.register({
       id: panelId,
       interval,
       chart,
       series,
       container,
       getData: () => dataRef.current,
+      onCrosshairTime,
     })
-  }, [crosshairSync, panelId, interval])
+  }, [crosshairSync, panelId, interval, onCrosshairTime])
 
   useEffect(() => {
     if (!selectingReplay) return
     const cancel = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onReplayCancel?.()
+      if (event.key === 'Escape') {
+        onCrosshairTime?.(null)
+        onReplayCancel?.()
+      }
     }
     window.addEventListener('keydown', cancel)
     return () => window.removeEventListener('keydown', cancel)
-  }, [selectingReplay, onReplayCancel])
+  }, [selectingReplay, onReplayCancel, onCrosshairTime])
 
   function selectionAt(clientX: number) {
     const rect = containerRef.current?.getBoundingClientRect()
@@ -189,6 +196,12 @@ export default function KlineChart({
     const index = Math.round(logical)
     const x = scale.logicalToCoordinate(index as Logical)
     return x === null ? null : { index, x }
+  }
+
+  function previewSelection(clientX: number | null) {
+    const next = clientX === null ? null : selectionAt(clientX)
+    setSelection(next)
+    onCrosshairTime?.(next ? data[next.index].time : null)
   }
 
   useEffect(() => {
@@ -224,20 +237,24 @@ export default function KlineChart({
         <div
           className="absolute inset-0 z-20 cursor-crosshair"
           aria-label="选择回放起点：左键选择，右键或 Escape 取消"
-          onPointerEnter={(event) => setSelection(selectionAt(event.clientX))}
-          onPointerMove={(event) => setSelection(selectionAt(event.clientX))}
-          onPointerLeave={() => setSelection(null)}
+          onPointerEnter={(event) => previewSelection(event.clientX)}
+          onPointerMove={(event) => previewSelection(event.clientX)}
+          onPointerLeave={() => previewSelection(null)}
           onPointerDownCapture={(event) => {
             if (event.button === 2) event.stopPropagation()
           }}
           onContextMenuCapture={(event) => {
             event.preventDefault()
             event.stopPropagation()
+            previewSelection(null)
             onReplayCancel?.()
           }}
           onClick={(event) => {
             const selected = selectionAt(event.clientX)
-            if (selected) onReplaySelect?.(selected.index)
+            if (selected) {
+              previewSelection(null)
+              onReplaySelect?.(selected.index)
+            }
           }}
         >
           {selection && (

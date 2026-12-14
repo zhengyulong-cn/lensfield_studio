@@ -8,9 +8,16 @@ export type ApiKline = {
   low: number | string
   close: number | string
   volume?: number | string | null
+  hold?: number | string | null
 }
 
-/** Keep valid price bars even when volume is missing or malformed. */
+function quantity(value: number | string | null | undefined) {
+  if (value == null || (typeof value === 'string' && !value.trim())) return undefined
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
+}
+
+/** Keep valid price bars even when volume or open interest is unavailable. */
 export function normalizeKline(row: ApiKline): KlineChartData | null {
   const time = Math.floor(Date.parse(row.date_time) / 1000)
   const open = Number(row.open),
@@ -18,13 +25,13 @@ export function normalizeKline(row: ApiKline): KlineChartData | null {
     low = Number(row.low),
     close = Number(row.close)
   if (![time, open, high, low, close].every(Number.isFinite)) return null
-  const volume = row.volume == null || row.volume === '' ? undefined : Number(row.volume)
   return {
     time: time as UTCTimestamp,
     open,
     high,
     low,
     close,
-    volume: volume !== undefined && Number.isFinite(volume) && volume >= 0 ? volume : undefined,
+    volume: quantity(row.volume),
+    hold: quantity(row.hold),
   }
 }

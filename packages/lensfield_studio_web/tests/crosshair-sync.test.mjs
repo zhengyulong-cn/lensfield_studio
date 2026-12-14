@@ -26,7 +26,7 @@ test('a larger-period endpoint must exist on the smaller chart and cannot jump t
 })
 
 function fakeParticipant(id, interval, bars, position = 50) {
-  const calls = { set: [], clear: 0, ranges: [] }
+  const calls = { set: [], clear: 0, ranges: [], times: [] }
   let handler, leave
   const scale = {
     timeToCoordinate: () => position,
@@ -64,6 +64,7 @@ function fakeParticipant(id, interval, bars, position = 50) {
     series,
     container,
     getData: () => bars,
+    onCrosshairTime: (time) => calls.times.push(time),
     calls,
     move: (event) => handler(event),
     leave: () => leave(),
@@ -77,12 +78,43 @@ test('real pointer events synchronize other charts, scroll only if needed, and c
   const removeA = sync.register(a),
     removeB = sync.register(b)
   a.move({ time: stamp('10:20:00'), point: { x: 5, y: 5 }, paneIndex: 0, sourceEvent: {} })
+  assert.deepEqual(a.calls.times, [stamp('10:20:00')])
+  assert.deepEqual(b.calls.times, [stamp('11:00:00')])
   assert.deepEqual(b.calls.set[0], [123, stamp('11:00:00'), b.series])
   assert.deepEqual(b.calls.ranges, [{ from: 100, to: 200 }])
   b.move({ time: stamp('11:00:00'), point: { x: 5, y: 5 } })
   assert.equal(a.calls.set.length, 0)
   a.leave()
   assert.equal(b.calls.clear, 1)
+  assert.equal(a.calls.times.at(-1), null)
+  assert.equal(b.calls.times.at(-1), null)
   removeA()
   removeB()
+})
+
+test('single chart follows the cursor across panes and resets over empty space', () => {
+  const sync = createCrosshairSync()
+  const panel = fakeParticipant(1, 300, [candle(300), candle(600)])
+  const remove = sync.register(panel)
+  const point = { x: 10, y: 20 }
+  panel.move({ time: 300, point, paneIndex: 1, sourceEvent: {} })
+  panel.move({ time: 600, point, paneIndex: 1 })
+  panel.move({ point, sourceEvent: {} })
+  panel.move({ time: 300, point, sourceEvent: {} })
+  panel.move({})
+  assert.deepEqual(panel.calls.times, [300, 600, null, 300, null])
+  remove()
+})
+
+test('a missing time on a linked chart clears the previous readout', () => {
+  const sync = createCrosshairSync()
+  const a = fakeParticipant(1, 300, [candle(300), candle(600)])
+  const b = fakeParticipant(2, 300, [candle(300)])
+  sync.register(a)
+  sync.register(b)
+  for (const time of [300, 600]) {
+    a.move({ time, point: { x: 0, y: 0 }, sourceEvent: {} })
+  }
+  assert.deepEqual(b.calls.times, [300, null])
+  assert.equal(b.calls.clear, 1)
 })

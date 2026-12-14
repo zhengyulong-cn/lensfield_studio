@@ -47,32 +47,39 @@ type Participant = {
   interval: number
   getData: () => KlineChartData[]
   container: HTMLElement
+  onCrosshairTime?: (time: Time | null) => void
 }
 
-/** Relay only real pointer events; synthetic crosshair updates never feed back into the hub. */
+/** Only a real pointer can take ownership. Recalculate the owner's time on scroll and data updates. */
 export function createCrosshairSync() {
   const charts = new Map<number, Participant>()
   let owner: number | null = null
   function clear(id: number) {
     if (owner !== id) return
     owner = null
-    for (const participant of charts.values())
+    for (const participant of charts.values()) {
+      participant.onCrosshairTime?.(null)
       if (participant.id !== id) participant.chart.clearCrosshairPosition()
+    }
   }
   function register(participant: Participant) {
     const { chart, series, id, interval, container } = participant
     charts.set(id, participant)
     const move = (event: MouseEventParams<Time>) => {
-      if (!event.sourceEvent) return
+      if (!event.sourceEvent && owner !== id) return
       if (event.time === undefined || !event.point) {
         clear(id)
         return
       }
       owner = id
+      participant.onCrosshairTime?.(event.time)
+      if (charts.size === 1) return
       const price = event.paneIndex === 0 ? series.coordinateToPrice(event.point.y) : null
       for (const target of charts.values()) {
         if (target.id === id) continue
         const bar = resolveCrosshairBar(target.getData(), event.time, interval, target.interval)
+        // Lightweight Charts does not emit a move event for setCrosshairPosition.
+        target.onCrosshairTime?.(bar?.time ?? null)
         if (!bar) {
           target.chart.clearCrosshairPosition()
           continue

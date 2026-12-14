@@ -37,7 +37,9 @@ chart-workspace/
 
 `contracts.items` 的每一项为 `{ symbol, name }`，其中 `symbol` 是调用方定义的稳定标识，必须与 `symbol` 属性及自选列表中的标识一致。当前后端适配器使用 `[交易所, 合约代码]` 的 JSON 字符串作为标识；其他调用方也可以使用普通字符串。
 
-`markets[period].history` 和 `markets[period].live.candle` 使用 `KlineChartData`，即 Lightweight Charts 的 `CandlestickData<Time>` 加可选的数字字段 `volume`。传入有效的非负成交量后，开启成交量指标即可显示对应柱；成交量缺失时仍显示 K 线，不会把缺失值当作零。组件会按时间排序并合并数据：实时 K 线的时间与历史最后一根相同时会替换该根；若指定 `bucketStart`，会移除该周期内已被实时 K 线覆盖的历史记录。`bucketStart` 为 Unix 秒，不能确定时传 `null`。
+`markets[period].history` 和 `markets[period].live.candle` 使用 `KlineChartData`，即 Lightweight Charts 的 `CandlestickData<Time>` 加两个可选的非负数字字段 `volume`（成交量）和 `hold`（持仓量）。实时 K 线与历史最后一根时间相同时会替换该根。若指定 `bucketStart`，会移除该周期内已被实时 K 线覆盖的历史记录。`bucketStart` 为 Unix 秒，不能确定时传 `null`。
+
+图表左上角显示十字光标对应 K 线的开、高、低、收、成交量和持仓量。多图按各自周期取值。光标移出或指向空白时，显示当前数据的最后一根，回放中只取已播放的 K 线。成交量和持仓量缺失时显示「—」，零值显示为 0。行情栏独立于成交量指标开关，「最新」始终显示实时报价。
 
 `watchlists.change` 接收带 `type` 的 `WatchlistCommand`，包括创建、重命名、删除、添加、移除、跨列表移动和排序。`subscribeQuotes(symbols, onQuote)` 由调用方负责订阅并返回清理函数；组件在切换列表或卸载时调用该清理函数。
 

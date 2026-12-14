@@ -16,7 +16,7 @@ const candle = (time, open, close, volume) => ({
   customValues: { volume },
 })
 
-test('historical and live API rows preserve valid volume without discarding price-only bars', () => {
+test('historical and live API rows preserve volume and open interest independently', () => {
   const row = {
     date_time: '2026-01-01T00:00:00Z',
     open: '10',
@@ -24,11 +24,17 @@ test('historical and live API rows preserve valid volume without discarding pric
     low: '9',
     close: '11',
     volume: '123.50',
+    hold: '12345.00',
   }
   assert.equal(normalizeKline(row).volume, 123.5)
+  assert.equal(normalizeKline(row).hold, 12345)
+  assert.equal(normalizeKline({ ...row, hold: 0 }).hold, 0)
   assert.equal(normalizeKline({ ...row, volume: 0 }).volume, 0)
-  for (const volume of [null, undefined, '', '-1', 'not-a-number'])
+  for (const volume of [null, undefined, '', '  ', '-1', 'not-a-number']) {
     assert.equal(normalizeKline({ ...row, volume }).volume, undefined)
+    assert.equal(normalizeKline({ ...row, hold: volume }).hold, undefined)
+    assert.equal(normalizeKline({ ...row, hold: volume }).volume, 123.5)
+  }
 })
 
 test('volume bars retain time and follow the candlestick direction, skipping missing data', () => {
@@ -64,7 +70,12 @@ test('80-bar average marks high and extreme volume with extreme taking precedenc
 
 test('volume classification stays aligned with the signal bar, including insufficient data', () => {
   const history = Array.from({ length: 79 }, (_, i) => candle(i, 10, 11, 100))
-  const bars = [...history, candle(79, 10, 11, 150), candle(80, 10, 11, 500), candle(81, 10, 11, 100)]
+  const bars = [
+    ...history,
+    candle(79, 10, 11, 150),
+    candle(80, 10, 11, 500),
+    candle(81, 10, 11, 100),
+  ]
   const levels = classifyVolume(bars)
   assert.equal(levels[78], 'unavailable')
   assert.equal(levels[79], 'high')
