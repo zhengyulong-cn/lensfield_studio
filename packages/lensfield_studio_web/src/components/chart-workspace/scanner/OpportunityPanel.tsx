@@ -16,6 +16,7 @@ import { calculateSegments } from '../chart/indicators/segment/segment'
 import { formatStructureLabel } from '../chart/indicators/segment/structure'
 import { calculateDevelopingStructure } from '../chart/indicators/segment/developing-structure'
 import { calculateMacd } from '../chart/indicators/macd'
+import { calculateAdx, calculateAdxState } from '../chart/indicators/adx'
 import { calculateEma } from '../chart/indicators/ema'
 import { calculateCandleSignalFlags } from '../chart/indicators/candle-signals'
 import { classifyVolume } from '../chart/indicators/volume'
@@ -107,6 +108,7 @@ function analyze(
   structureKind?: 1 | -1
   developing: string
   macd: string
+  adx?: string
   candle: string
   candleVolume?: VolumeLevel
   conclusion: ConclusionAnalysis
@@ -116,6 +118,7 @@ function analyze(
       structure: '加载中…',
       developing: '加载中…',
       macd: '加载中…',
+      adx: '加载中…',
       candle: '加载中…',
       conclusion: { status: 'loading', structure: null, macd: '数据不足' },
     }
@@ -124,6 +127,7 @@ function analyze(
       structure: data.error,
       developing: '—',
       macd: '—',
+      adx: '行情异常',
       candle: '—',
       conclusion: { status: 'error', structure: null, macd: '数据不足' },
     }
@@ -133,6 +137,7 @@ function analyze(
       structure: '暂无 K 线',
       developing: '—',
       macd: '—',
+      adx: '数据不足',
       candle: '—',
       conclusion: { status: 'empty', structure: null, macd: '数据不足' },
     }
@@ -199,6 +204,7 @@ function analyze(
           })),
         )[signalIndex]
       : undefined
+  const adxState = includeVolume ? calculateAdxState(calculateAdx(bars)) : null
   const conclusion: ConclusionAnalysis = {
     status:
       auto && ['行情不连续', '未开启采集或未同步', '连接断开，重连中'].includes(data.status)
@@ -214,13 +220,28 @@ function analyze(
         ? developing.structure
         : null,
     macd,
+    adx: adxState,
     latestCandle: flags.at(-1),
     ...(includeVolume && {
       ema20: calculateEma(bars, 20).at(-1)?.value,
       ema120: calculateEma(bars, 120).at(-1)?.value,
     }),
   }
-  return { structure, structureKind, developing: state, macd, candle, candleVolume, conclusion }
+  const adx = includeVolume
+    ? conclusion.status === 'error'
+      ? '行情异常'
+      : (adxState ?? '状态待确认')
+    : undefined
+  return {
+    structure,
+    structureKind,
+    developing: state,
+    macd,
+    adx,
+    candle,
+    candleVolume,
+    conclusion,
+  }
 }
 
 function Row({
@@ -320,6 +341,7 @@ function Row({
         },
         { text: b.developing },
         { text: b.structure, kind: b.structureKind },
+        { text: b.adx ?? '—' },
         { text: b.macd },
         { text: b.candle, volume: b.candleVolume },
         { text: a.developing },
@@ -329,7 +351,7 @@ function Row({
       ].map(({ text, kind, volume }, index) => (
         <td
           key={index}
-          className={`border-b border-slate-100 px-4 py-3 align-middle text-xs leading-5 wrap-break-word ${index === 5 ? 'border-l border-l-slate-200/80' : ''} ${kind === -1 ? 'font-medium text-red-600' : kind === 1 ? 'font-medium text-green-700' : 'text-slate-600'}`}
+          className={`border-b border-slate-100 px-4 py-3 align-middle text-xs leading-5 wrap-break-word ${index === 6 ? 'border-l border-l-slate-200/80' : ''} ${kind === -1 ? 'font-medium text-red-600' : kind === 1 ? 'font-medium text-green-700' : 'text-slate-600'}`}
         >
           {text}
           {volume !== undefined &&
@@ -469,6 +491,7 @@ export default function OpportunityPanel({
                   <p>显示多头、空头及开仓机会，30F 需同时满足：</p>
                   <p>多头：操作方向做多，MACD 绿柱减弱或红柱增强，最新 K 线阳包阴或滞跌。</p>
                   <p>空头：操作方向做空，MACD 红柱减弱或绿柱增强，最新 K 线阴包阳或滞涨。</p>
+                  <p>同时 ADX 状态须为低位发散、高位发散或超低位沉寂。</p>
                   <p>操作方向优先依据受阻结构，否则按 EMA20 与 EMA120 比较。</p>
                 </div>
               }
@@ -517,6 +540,7 @@ export default function OpportunityPanel({
             <col className="w-40" />
             <col className="w-48" />
             <col className="w-28" />
+            <col className="w-28" />
             <col className="w-36" />
             <col className="w-40" />
             <col className="w-48" />
@@ -534,7 +558,7 @@ export default function OpportunityPanel({
                 合约
               </th>
               <th
-                colSpan={5}
+                colSpan={6}
                 scope="colgroup"
                 className="border-b border-slate-200 px-4 py-2 text-xs font-semibold text-slate-800"
               >
@@ -560,6 +584,7 @@ export default function OpportunityPanel({
                 '操作方向',
                 '构筑段',
                 '最新结构',
+                'ADX 状态',
                 'MACD',
                 '包含 / 影线',
                 '构筑段',
@@ -570,7 +595,7 @@ export default function OpportunityPanel({
                 <th
                   key={`${index}-${title}`}
                   scope="col"
-                  className={`border-b border-slate-200 px-4 py-2 font-normal whitespace-nowrap ${index === 5 ? 'border-l border-l-slate-200' : ''}`}
+                  className={`border-b border-slate-200 px-4 py-2 font-normal whitespace-nowrap ${index === 6 ? 'border-l border-l-slate-200' : ''}`}
                 >
                   {title}
                 </th>

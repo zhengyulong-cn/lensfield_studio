@@ -16,7 +16,7 @@ export type Indicator = {
   description: string
   placement: 'overlay' | 'pane'
   lines: IndicatorLine[]
-  kind?: 'segment' | 'signals' | 'volume'
+  kind?: 'segment' | 'signals' | 'volume' | 'adx'
 }
 
 /** Add new indicator definitions here to make them available in the toolbar. */
@@ -91,5 +91,13 @@ export const indicators: Indicator[] = [
         calculate: (data) => calculateMacd(data).dea,
       },
     ],
+  },
+  {
+    id: 'adx',
+    label: 'ADX',
+    description: 'EMA 20 · 阈值 20 / 15',
+    placement: 'pane',
+    kind: 'adx',
+    lines: [],
   },
 ]

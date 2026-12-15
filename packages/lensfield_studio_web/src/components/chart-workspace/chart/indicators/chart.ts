@@ -5,6 +5,7 @@ import type { IndicatorLine } from './index'
 import { applySegmentIndicator } from './segment/segment-chart'
 import { applyCandleSignalsIndicator } from './candle-signals'
 import { applyVolumeIndicator } from './volume'
+import { applyAdxIndicator } from './adx'
 
 export type IndicatorHandle = {
   dispose: () => void
@@ -81,6 +82,12 @@ export function updateIndicators(
       continue
     }
     const paneIndex = indicator.placement === 'pane' ? chart.panes().length : 0
+    if (indicator.kind === 'adx') {
+      handles.set(indicator.id, applyAdxIndicator(chart, source, paneIndex))
+      chart.panes()[0].setStretchFactor(3)
+      chart.panes()[paneIndex].setStretchFactor(1)
+      continue
+    }
     const lines = indicator.lines.map((line) => applyIndicatorLine(chart, source, line, paneIndex))
     if (indicator.placement === 'pane') {
       chart.panes()[0].setStretchFactor(3)

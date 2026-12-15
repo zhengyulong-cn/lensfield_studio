@@ -22,6 +22,7 @@ const analysis = (kind, pattern, macd, signal = flags()) => ({
   status: 'ready',
   structure: { kind, pattern, index: 50, price: 100 },
   macd,
+  adx: '低位发散',
   latestCandle: signal,
   ema20: kind === -1 ? 101 : 99,
   ema120: 100,
@@ -169,6 +170,29 @@ test('opening conclusion follows 30F operation direction, independently of non-r
     concludeOpportunity(bull, { ...analysis(-1, 8, '数据不足'), status: 'insufficient' }).label,
     '多头机会',
   )
+})
+
+test('both directional and opening opportunities require an allowed 30F ADX state', () => {
+  for (const [kind, macd, candle, direction] of [
+    [-1, '绿柱减弱', 'rawBullishEngulfing', 'bullish'],
+    [1, '红柱减弱', 'rawBearishEngulfing', 'bearish'],
+  ]) {
+    const thirty = analysis(kind, 1, macd, flags({ [candle]: true }))
+    const five = analysis(kind, 1, macd)
+    for (const adx of ['低位发散', '高位发散', '超低位沉寂']) {
+      assert.equal(assessThirtyMinute({ ...thirty, adx }).direction, direction)
+      assert.equal(
+        concludeOpportunity({ ...thirty, adx }, five).label,
+        kind === -1 ? '开多机会' : '开空机会',
+      )
+    }
+    for (const adx of ['低位收敛', '高位收敛']) {
+      assert.equal(concludeOpportunity({ ...thirty, adx }, five).label, '暂无机会')
+    }
+    for (const adx of [null, undefined]) {
+      assert.equal(concludeOpportunity({ ...thirty, adx }, five).label, '30F ADX状态待确认')
+    }
+  }
 })
 
 test('filter checkboxes include entry signals within directional opportunities', () => {

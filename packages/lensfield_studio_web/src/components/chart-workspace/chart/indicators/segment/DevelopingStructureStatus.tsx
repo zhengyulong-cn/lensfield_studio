@@ -28,7 +28,7 @@ export default function DevelopingStructureStatus({ data }: { data: CandlestickD
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none absolute right-[70px] bottom-8 z-10 max-w-[calc(100%-5rem)] rounded-md border border-slate-200 bg-white/95 px-2 py-1 text-[11px] leading-4 text-slate-700 shadow-xs @min-[600px]:text-xs"
+      className="pointer-events-none absolute right-17.5 top-4 z-10 max-w-[calc(100%-5rem)] rounded-md border border-slate-200 bg-white/95 px-2 py-1 text-[11px] leading-4 text-slate-700 shadow-xs @min-[600px]:text-xs"
     >
       {detail}
       {structure && (

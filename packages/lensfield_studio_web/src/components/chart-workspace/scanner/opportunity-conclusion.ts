@@ -1,4 +1,5 @@
 import type { CandleSignalFlags } from '../chart/indicators/candle-signals.ts'
+import type { AdxState } from '../chart/indicators/adx.ts'
 import {
   isResistanceStructure,
   type StructureSignal,
@@ -16,6 +17,7 @@ export type ConclusionAnalysis = {
   status: AnalysisStatus
   structure: StructureSignal | null
   macd: MacdState
+  adx?: AdxState | null
   latestCandle?: CandleSignalFlags
   ema20?: number
   ema120?: number
@@ -32,7 +34,7 @@ export function operationDirection(analysis: ConclusionAnalysis): Direction | nu
   return analysis.ema20! >= analysis.ema120! ? 'bullish' : 'bearish'
 }
 
-/** The directional setup requires the 30-minute operation direction, MACD and latest candle. */
+/** The directional setup requires the 30-minute direction, ADX, MACD and latest candle. */
 export function assessThirtyMinute(analysis: ConclusionAnalysis): ThirtyMinuteResult {
   if (analysis.status === 'loading') return { direction: null, label: '30F加载中' }
   if (analysis.status === 'error') return { direction: null, label: '30F行情异常' }
@@ -41,6 +43,9 @@ export function assessThirtyMinute(analysis: ConclusionAnalysis): ThirtyMinuteRe
   if (analysis.status === 'conflict') return { direction: null, label: '30F信号冲突' }
   const direction = operationDirection(analysis)
   if (!direction) return { direction: null, label: '30F数据不足' }
+  if (!analysis.adx) return { direction: null, label: '30F ADX状态待确认' }
+  if (!['低位发散', '高位发散', '超低位沉寂'].includes(analysis.adx))
+    return { direction: null, label: '暂无机会' }
   const bullish = direction === 'bullish'
   const macdMatches = bullish
     ? analysis.macd === '绿柱减弱' || analysis.macd === '红柱增强'
