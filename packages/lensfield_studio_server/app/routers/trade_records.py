@@ -1,7 +1,7 @@
 """Account-scoped manual trading journal."""
 
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.kline_repository import BEIJING
 from app.infrastructure.trade_repository import trade_accounts, trade_records
+from app.infrastructure.future_instrument_repository import future_instruments
 from starlette.concurrency import run_in_threadpool
 from app.routers.uploads import FileInfo, file_exists, path_for, valid_image
 
@@ -82,6 +83,17 @@ class Trade(TradeInput):
     account_id: int
 
 
+class ProfitCalibration(BaseModel):
+    ids: list[Annotated[int, Field(gt=0, strict=True)]] = Field(min_length=1)
+
+    @field_validator("ids")
+    @classmethod
+    def unique_ids(cls, value):
+        if len(set(value)) != len(value):
+            raise ValueError("交易记录不能重复")
+        return value
+
+
 async def require_account(session: AsyncSession, account_id: int, *, lock=False):
     query = select(trade_accounts.c.id).where(trade_accounts.c.id == account_id)
     if lock:
@@ -118,6 +130,54 @@ async def list_records(account_id: int, session: Session):
         trade_records.c.open_time.desc(), trade_records.c.id.desc()
     )
     return (await session.execute(query)).mappings().all()
+
+
+@router.post("/calibrate-profit")
+async def calibrate_profit(account_id: int, body: ProfitCalibration, session: Session):
+    await require_account(session, account_id)
+    rows = (await session.execute(select(trade_records).where(
+        trade_records.c.account_id == account_id, trade_records.c.id.in_(body.ids),
+    ).with_for_update())).mappings().all()
+    instruments = (await session.execute(select(
+        future_instruments.c.exchange, future_instruments.c.contract,
+        future_instruments.c.price_tick, future_instruments.c.tick_value,
+    ))).mappings().all()
+    lookup = {}
+    for item in instruments:
+        for key in (item["contract"].casefold(), f'{item["exchange"]}.{item["contract"]}'.casefold()):
+            lookup.setdefault(key, []).append(item)
+    records = {row["id"]: row for row in rows}
+    updated, skipped = [], []
+    for record_id in body.ids:
+        row = records.get(record_id)
+        if row is None:
+            skipped.append({"id": record_id, "reason": "记录不存在或不属于当前账户"})
+            continue
+        if row["close_price"] is None:
+            profit = Decimal("0.00")
+        else:
+            candidates = lookup.get(row["contract"].strip().casefold(), [])
+            if len(candidates) != 1:
+                skipped.append({"id": record_id, "reason": "合约不存在" if not candidates else "合约匹配到多个交易所，请填写交易所前缀"})
+                continue
+            item = candidates[0]
+            tick, tick_value = item["price_tick"], item["tick_value"]
+            if tick is None or tick_value is None or tick <= 0 or tick_value <= 0:
+                skipped.append({"id": record_id, "reason": "缺少有效的最小波动单位或一手最小波动"})
+                continue
+            with localcontext() as context:
+                context.prec = 80
+                change = row["close_price"] - row["open_price"]
+                if row["direction"] == "short":
+                    change = -change
+                profit = (change / tick * tick_value * row["lots"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if abs(profit) >= Decimal("1000000000000000000"):
+                skipped.append({"id": record_id, "reason": "计算结果超出金额范围"})
+                continue
+        await session.execute(update(trade_records).where(matches(account_id, record_id)).values(profit=profit))
+        updated.append(record_id)
+    await session.commit()
+    return {"updated": updated, "skipped": skipped}
 
 
 @router.get("/{record_id}", response_model=Trade)

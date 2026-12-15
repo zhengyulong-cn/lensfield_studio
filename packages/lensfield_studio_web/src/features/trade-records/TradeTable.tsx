@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog, Button, IconButton, Tooltip } from '@radix-ui/themes'
+import { Checkbox, Dialog, Button, IconButton, Tooltip } from '@radix-ui/themes'
 import { Cross2Icon, EyeOpenIcon, ImageIcon, Pencil1Icon, TrashIcon } from '@radix-ui/react-icons'
 import { imageUrl } from '../../apis/uploads'
 import { displayNumber, displayTime, type Trade } from './model'
@@ -142,15 +142,43 @@ function Details({
   )
 }
 
-type Props = { rows: Trade[]; onEdit: (trade: Trade) => void; onDelete: (trade: Trade) => void }
+type Props = {
+  rows: Trade[]
+  selected: Set<number>
+  busy: boolean
+  onSelect: (ids: number[], checked: boolean) => void
+  onEdit: (trade: Trade) => void
+  onDelete: (trade: Trade) => void
+}
 
-export default function TradeTable({ rows, onEdit, onDelete }: Props) {
+export default function TradeTable({ rows, selected, busy, onSelect, onEdit, onDelete }: Props) {
   const [detail, setDetail] = useState<Trade | null>(null)
+  const selectedVisible = rows.filter((row) => selected.has(row.id)).length
   return (
     <>
       <table className="w-full min-w-[1190px] table-fixed border-separate border-spacing-0 text-left text-[13px] whitespace-nowrap tabular-nums">
         <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-600 [&_th]:h-10 [&_th]:border-b [&_th]:border-slate-200 [&_th]:px-2.5 [&_th]:font-medium">
           <tr>
+            <th scope="col" className="w-11 text-center">
+              <Checkbox
+                color="teal"
+                aria-label="选择当前筛选的全部记录"
+                disabled={busy || !rows.length}
+                checked={
+                  selectedVisible === 0
+                    ? false
+                    : selectedVisible === rows.length
+                      ? true
+                      : 'indeterminate'
+                }
+                onCheckedChange={(checked) =>
+                  onSelect(
+                    rows.map((row) => row.id),
+                    checked === true,
+                  )
+                }
+              />
+            </th>
             <th scope="col" className="hidden w-16 pl-4! sm:table-cell">
               记录 ID
             </th>
@@ -190,7 +218,20 @@ export default function TradeTable({ rows, onEdit, onDelete }: Props) {
         </thead>
         <tbody className="text-slate-600 [&_td]:h-15 [&_td]:border-b [&_td]:border-slate-100 [&_td]:px-2.5">
           {rows.map((row) => (
-            <tr key={row.id} className="bg-white hover:bg-slate-50">
+            <tr
+              key={row.id}
+              data-selected={selected.has(row.id)}
+              className="bg-white hover:bg-slate-50 data-[selected=true]:bg-teal-50"
+            >
+              <td className="text-center">
+                <Checkbox
+                  color="teal"
+                  aria-label={`选择交易记录 ${row.id}`}
+                  disabled={busy}
+                  checked={selected.has(row.id)}
+                  onCheckedChange={(checked) => onSelect([row.id], checked === true)}
+                />
+              </td>
               <td
                 className="hidden truncate pl-4! text-xs text-slate-500 sm:table-cell"
                 title={String(row.id)}
@@ -268,6 +309,7 @@ export default function TradeTable({ rows, onEdit, onDelete }: Props) {
                       variant="ghost"
                       color="teal"
                       className={press}
+                      disabled={busy}
                       onClick={() => onEdit(row)}
                     >
                       <Pencil1Icon />
@@ -280,6 +322,7 @@ export default function TradeTable({ rows, onEdit, onDelete }: Props) {
                       variant="ghost"
                       color="red"
                       className={press}
+                      disabled={busy}
                       onClick={() => onDelete(row)}
                     >
                       <TrashIcon />

@@ -13,6 +13,7 @@ from sqlalchemy import create_engine, inspect, select
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.mysql import create_tables
 from app.infrastructure.trade_repository import trade_accounts
+from app.infrastructure.future_instrument_repository import future_instruments
 from app.middlewares.exceptions import register_exception_handlers
 from app.routers import accounts as account_routes, trade_records as record_routes, uploads as upload_routes
 
@@ -158,3 +159,43 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.client.get("/uploads/notes/" + "0" * 32).status_code, 404)
         self.assertEqual(self.client.post("/uploads", data={"prefix": "notes"}, files=[image(), ("files", ("large.bin", b"x" * (8 * 1024 * 1024 + 1), "application/octet-stream"))]).status_code, 413)
         self.assertEqual(len(list((self.storage / "notes").iterdir())), 1)
+
+    def test_calibrate_profit_selected_records_and_contract_matching(self):
+        self.client.post("/accounts", json=self.account)
+        self.client.post("/accounts", json={**self.account, "account": "0002"})
+        for instrument in [
+            {"exchange": "DCE", "contract": "jm2705", "price_tick": 0.5, "tick_value": 30},
+            {"exchange": "DCE", "contract": "same", "price_tick": 1, "tick_value": 5},
+            {"exchange": "SHFE", "contract": "same", "price_tick": 1, "tick_value": 10},
+            {"exchange": "CZCE", "contract": "FG701", "price_tick": None, "tick_value": None},
+            {"exchange": "DCE", "contract": "round", "price_tick": 3, "tick_value": 1},
+        ]:
+            self.db.execute(future_instruments.insert().values(**instrument, contract_name="测试", active=False))
+        self.db.commit()
+        close = {"open_time": "2026-01-02T09:00:00", "close_time": "2026-01-02T10:00:00", "open_price": 1205, "close_price": 1214.5, "lots": 2, "profit": 999}
+        cases = [
+            {**close, "contract": "DCE.jm2705", "direction": "long"},
+            {**close, "contract": "JM2705", "direction": "short"},
+            {**close, "contract": "missing", "close_time": None, "close_price": None},
+            {**close, "contract": "same"},
+            {**close, "contract": "shfe.SAME"},
+            {**close, "contract": "FG701"},
+            {**close, "contract": "missing"},
+            {**close, "contract": "round", "open_price": 1, "close_price": 1.01, "lots": 2},
+            {**close, "contract": "round", "open_price": 1.01, "close_price": 1, "lots": 2},
+            {**close, "contract": "jm2705"},
+        ]
+        for item in cases:
+            response = self.client.post(self.path, json={**self.trade, **item})
+            self.assertEqual(response.status_code, 201, response.text)
+        other = self.client.post('/accounts/2/trade-records', json={**self.trade, **close, "contract": "jm2705"}).json()
+        response = self.client.post(self.path + '/calibrate-profit', json={"ids": [1,2,3,4,5,6,7,8,9,other['id'],999]})
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertEqual(result['updated'], [1,2,3,5,8,9])
+        self.assertEqual([item['id'] for item in result['skipped']], [4,6,7,other['id'],999])
+        self.assertIn('多个交易所', result['skipped'][0]['reason'])
+        rows = {row['id']: row for row in self.client.get(self.path).json()}
+        self.assertEqual([rows[i]['profit'] for i in [1,2,3,4,5,6,7,8,9,10]], [1140,-1140,0,999,190,999,999,0.01,-0.01,999])
+        self.assertEqual(self.client.get('/accounts/2/trade-records').json()[0]['profit'], 999)
+        self.assertEqual(self.client.post(self.path + '/calibrate-profit', json={'ids':[1,1]}).status_code, 422)
