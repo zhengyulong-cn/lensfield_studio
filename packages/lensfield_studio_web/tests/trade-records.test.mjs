@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { tradeFromForm, filterTrades, displayNumber } from '../src/features/trade-records/model.ts'
-import { uploadImages, validateImages } from '../src/apis/uploads.ts'
+import { clipboardImages, uploadImages, validateImages } from '../src/apis/uploads.ts'
 
 function form(extra = {}) {
   const data = new FormData()
@@ -100,4 +100,27 @@ test('批量上传只提交新增的图片，保留已有截图和选择顺序',
   assert.match(validateImages([new File([], 'fake.txt', { type: 'text/plain' })]), /PNG/)
   assert.match(validateImages(Array(13).fill(image)), /12/)
   assert.equal(fetch.mock.callCount(), 1)
+})
+
+test('剪贴板只提取图片，并为无有效扩展名的图片补充扩展名', () => {
+  const png = new File(['png'], 'image', { type: 'image/png' })
+  const jpeg = new File(['jpeg'], 'photo.JPEG', { type: 'image/jpeg' })
+  const unsupported = new File(['gif'], 'image.gif', { type: 'image/gif' })
+  const items = [
+    { kind: 'string', type: 'text/plain', getAsFile: () => null },
+    ...[png, jpeg, unsupported].map((file) => ({
+      kind: 'file',
+      type: file.type,
+      getAsFile: () => file,
+    })),
+    { kind: 'file', type: 'image/png', getAsFile: () => null },
+  ]
+  const images = clipboardImages(items)
+  assert.deepEqual(
+    images.map((file) => file.name),
+    ['粘贴图片.png', 'photo.JPEG', 'image.gif'],
+  )
+  assert.equal(images[0].type, 'image/png')
+  assert.match(validateImages(images), /PNG/)
+  assert.equal(validateImages(images.slice(0, 2)), '')
 })

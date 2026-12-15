@@ -1,4 +1,4 @@
-import type { ReactNode, FormEvent } from 'react'
+import type { ReactNode, FormEvent, ClipboardEventHandler } from 'react'
 import { Button, Dialog, IconButton } from '@radix-ui/themes'
 import { Cross2Icon } from '@radix-ui/react-icons'
 
@@ -13,6 +13,8 @@ type Props = {
   children: ReactNode
   error: Error | null
   pending: boolean
+  submitDisabled?: boolean
+  onPaste?: ClipboardEventHandler<HTMLFormElement>
   onClose: () => void
   onSubmit: (data: FormData) => void
 }
@@ -24,12 +26,14 @@ export default function FormDialog({
   children,
   error,
   pending,
+  submitDisabled = false,
+  onPaste,
   onClose,
   onSubmit,
 }: Props) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!pending) onSubmit(new FormData(event.currentTarget))
+    if (!pending && !submitDisabled) onSubmit(new FormData(event.currentTarget))
   }
   return (
     <Dialog.Root
@@ -51,6 +55,7 @@ export default function FormDialog({
       >
         <form
           onSubmit={submit}
+          onPaste={onPaste}
           className="flex max-h-[min(90dvh,calc(100dvh-4rem))] flex-col bg-white"
         >
           <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-3">
@@ -95,7 +100,13 @@ export default function FormDialog({
             >
               取消
             </Button>
-            <Button type="submit" color="teal" loading={pending} className={press}>
+            <Button
+              type="submit"
+              color="teal"
+              loading={pending}
+              disabled={submitDisabled}
+              className={press}
+            >
               保存
             </Button>
           </footer>

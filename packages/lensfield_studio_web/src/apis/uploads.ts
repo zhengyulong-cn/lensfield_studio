@@ -7,6 +7,32 @@ export const imageUrl = (file: UploadedFile) =>
 export const maxFiles = 12
 const mb = 1024 * 1024
 
+export function clipboardImages(items: DataTransferItemList): File[] {
+  return Array.from(items)
+    .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => file !== null)
+    .map((file) => {
+      const extensions: Record<string, string> = {
+        'image/png': '.png',
+        'image/jpeg': '.jpg',
+        'image/webp': '.webp',
+      }
+      const extension = extensions[file.type]
+      const name = file.name.toLowerCase()
+      if (
+        !extension ||
+        name.endsWith(extension) ||
+        (file.type === 'image/jpeg' && name.endsWith('.jpeg'))
+      )
+        return file
+      return new File([file], `粘贴图片${extension}`, {
+        type: file.type,
+        lastModified: file.lastModified,
+      })
+    })
+}
+
 export function validateImages(items: ImageItem[]) {
   if (items.length > maxFiles) return `最多可添加 ${maxFiles} 张图片`
   const files = items.filter((item): item is File => item instanceof File)

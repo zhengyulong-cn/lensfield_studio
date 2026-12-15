@@ -1,9 +1,16 @@
-import { useState } from 'react'
+import { useRef, useState, type ClipboardEvent } from 'react'
 import { SegmentedControl, TextArea, TextField } from '@radix-ui/themes'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import FileUpload from '../../components/FileUpload'
 import { saveJson } from '../../apis/request'
-import { uploadImages, type ImageItem } from '../../apis/uploads'
+import {
+  clipboardImages,
+  maxFiles,
+  uploadFiles,
+  uploadImages,
+  validateImages,
+  type ImageItem,
+} from '../../apis/uploads'
 import { tradesQuery, tradePath } from './api'
 import FormDialog, { label } from './FormDialog'
 import { tradeFromForm, type Account, type Direction, type Trade } from './model'
@@ -38,6 +45,9 @@ function AmountInput({
 export default function TradeDialog({ account, trade, onClose }: Props) {
   const [direction, setDirection] = useState<Direction>(trade?.direction ?? 'long')
   const [images, setImages] = useState<ImageItem[]>(trade?.screenshots ?? [])
+  const [pasting, setPasting] = useState(false)
+  const [pasteError, setPasteError] = useState('')
+  const pasteLock = useRef(false)
   const client = useQueryClient()
   const save = useMutation({
     mutationFn: async (data: FormData) => {
@@ -52,12 +62,37 @@ export default function TradeDialog({ account, trade, onClose }: Props) {
       onClose()
     },
   })
+  async function paste(event: ClipboardEvent<HTMLFormElement>) {
+    const files = clipboardImages(event.clipboardData.items)
+    if (!files.length) return
+    event.preventDefault()
+    if (save.isPending || pasteLock.current) {
+      setPasteError('请等待当前操作完成后再粘贴图片')
+      return
+    }
+    const error = validateImages([...images, ...files])
+    setPasteError(error)
+    if (error) return
+    pasteLock.current = true
+    setPasting(true)
+    try {
+      const uploaded = await uploadFiles(files, 'trade-records')
+      setImages((previous) => [...previous, ...uploaded])
+    } catch (error) {
+      setPasteError(error instanceof Error ? error.message : '图片上传失败，请重试')
+    } finally {
+      pasteLock.current = false
+      setPasting(false)
+    }
+  }
   return (
     <FormDialog
       wide
       title={trade ? `编辑交易记录 #${trade.id}` : '新增交易记录'}
       description={`${account.name} · ${account.account}　时间按北京时间填写`}
       pending={save.isPending}
+      submitDisabled={pasting}
+      onPaste={(event) => void paste(event)}
       error={save.error}
       onSubmit={save.mutate}
       onClose={onClose}
@@ -182,8 +217,26 @@ export default function TradeDialog({ account, trade, onClose }: Props) {
         />
       </label>
       <div className={label}>
-        开平仓截图
-        <FileUpload value={images} onChange={setImages} disabled={save.isPending} />
+        <div className="flex items-center gap-2">
+          开平仓截图
+          <span className="text-xs font-normal text-slate-500 tabular-nums">
+            {images.length}/{maxFiles}
+          </span>
+        </div>
+        <FileUpload
+          value={images}
+          onChange={(items) => {
+            setPasteError('')
+            setImages(items)
+          }}
+          disabled={save.isPending}
+          uploading={pasting}
+        />
+        {pasteError && (
+          <span role="alert" className="text-xs font-normal text-red-700">
+            {pasteError}
+          </span>
+        )}
       </div>
     </FormDialog>
   )
