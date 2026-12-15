@@ -172,40 +172,39 @@ test('opening conclusion follows 30F operation direction, independently of non-r
   )
 })
 
-test('both directional and opening opportunities require an allowed 30F ADX state', () => {
+test('ADX filters displayed rows independently of opportunity conclusions', () => {
   for (const [kind, macd, candle, direction] of [
     [-1, '绿柱减弱', 'rawBullishEngulfing', 'bullish'],
     [1, '红柱减弱', 'rawBearishEngulfing', 'bearish'],
   ]) {
     const thirty = analysis(kind, 1, macd, flags({ [candle]: true }))
     const five = analysis(kind, 1, macd)
-    for (const adx of ['低位发散', '高位发散', '超低位沉寂']) {
-      assert.equal(assessThirtyMinute({ ...thirty, adx }).direction, direction)
-      assert.equal(
-        concludeOpportunity({ ...thirty, adx }, five).label,
-        kind === -1 ? '开多机会' : '开空机会',
-      )
-    }
-    for (const adx of ['低位收敛', '高位收敛']) {
-      assert.equal(concludeOpportunity({ ...thirty, adx }, five).label, '暂无机会')
-    }
-    for (const adx of [null, undefined]) {
-      assert.equal(concludeOpportunity({ ...thirty, adx }, five).label, '30F ADX状态待确认')
+    for (const adx of ['低位发散', '高位发散', '超低位沉寂', '低位收敛', '高位收敛', null, undefined]) {
+      const conclusion = concludeOpportunity({ ...thirty, adx }, five)
+      assert.equal(conclusion.direction, direction)
+      assert.equal(conclusion.label, kind === -1 ? '开多机会' : '开空机会')
+      const allowed = ['低位发散', '高位发散', '超低位沉寂'].includes(adx)
+      for (const [opportunitiesOnly, openingsOnly] of [[false, false], [true, false], [false, true], [true, true]]) {
+        assert.equal(matchesOpportunityFilter(direction, true, opportunitiesOnly, openingsOnly, false, adx), true)
+        assert.equal(matchesOpportunityFilter(direction, true, opportunitiesOnly, openingsOnly, true, adx), allowed)
+      }
     }
   }
+  assert.equal(matchesOpportunityFilter(null, false, false, false, true, '低位发散'), true)
+  assert.equal(matchesOpportunityFilter(null, false, true, false, true, '低位发散'), false)
 })
 
 test('filter checkboxes include entry signals within directional opportunities', () => {
   for (const direction of ['bullish', 'bearish']) {
-    assert.equal(matchesOpportunityFilter(direction, false, false, false), true)
-    assert.equal(matchesOpportunityFilter(direction, false, true, false), true)
-    assert.equal(matchesOpportunityFilter(direction, true, true, false), true)
-    assert.equal(matchesOpportunityFilter(direction, false, false, true), false)
-    assert.equal(matchesOpportunityFilter(direction, true, false, true), true)
-    assert.equal(matchesOpportunityFilter(direction, false, true, true), true)
-    assert.equal(matchesOpportunityFilter(direction, true, true, true), true)
+    assert.equal(matchesOpportunityFilter(direction, false, false, false, false, null), true)
+    assert.equal(matchesOpportunityFilter(direction, false, true, false, false, null), true)
+    assert.equal(matchesOpportunityFilter(direction, true, true, false, false, null), true)
+    assert.equal(matchesOpportunityFilter(direction, false, false, true, false, null), false)
+    assert.equal(matchesOpportunityFilter(direction, true, false, true, false, null), true)
+    assert.equal(matchesOpportunityFilter(direction, false, true, true, false, null), true)
+    assert.equal(matchesOpportunityFilter(direction, true, true, true, false, null), true)
   }
-  assert.equal(matchesOpportunityFilter(null, false, false, false), true)
-  assert.equal(matchesOpportunityFilter(null, false, true, false), false)
-  assert.equal(matchesOpportunityFilter(null, false, false, true), false)
+  assert.equal(matchesOpportunityFilter(null, false, false, false, false, null), true)
+  assert.equal(matchesOpportunityFilter(null, false, true, false, false, null), false)
+  assert.equal(matchesOpportunityFilter(null, false, false, true, false, null), false)
 })

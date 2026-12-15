@@ -254,6 +254,7 @@ function Row({
   revision,
   opportunitiesOnly,
   openingsOnly,
+  adxFilter,
 }: {
   symbol: string
   name: string
@@ -264,6 +265,7 @@ function Row({
   revision: number
   opportunitiesOnly: boolean
   openingsOnly: boolean
+  adxFilter: boolean
 }) {
   const five = usePeriod(symbol, 300, feed, auto, revision)
   const thirty = usePeriod(symbol, 1800, feed, auto, revision)
@@ -278,6 +280,8 @@ function Row({
     opening,
     opportunitiesOnly,
     openingsOnly,
+    adxFilter,
+    b.conclusion.adx,
   )
   return (
     <tr
@@ -424,6 +428,7 @@ export default function OpportunityPanel({
   const [started, setStarted] = useState(false)
   const [opportunitiesOnly, setOpportunitiesOnly] = useState(false)
   const [openingsOnly, setOpeningsOnly] = useState(false)
+  const [adxFilter, setAdxFilter] = useState(false)
   const list = lists.find((item) => item.id === activeListId)
   return (
     <aside
@@ -491,7 +496,6 @@ export default function OpportunityPanel({
                   <p>显示多头、空头及开仓机会，30F 需同时满足：</p>
                   <p>多头：操作方向做多，MACD 绿柱减弱或红柱增强，最新 K 线阳包阴或滞跌。</p>
                   <p>空头：操作方向做空，MACD 红柱减弱或绿柱增强，最新 K 线阴包阳或滞涨。</p>
-                  <p>同时 ADX 状态须为低位发散、高位发散或超低位沉寂。</p>
                   <p>操作方向优先依据受阻结构，否则按 EMA20 与 EMA120 比较。</p>
                 </div>
               }
@@ -516,6 +520,20 @@ export default function OpportunityPanel({
                   <p>同时勾选「只看多空机会」时，展示所有多空机会。</p>
                 </div>
               }
+            />
+          </div>
+          <div className="flex items-center gap-1.5 border-l border-slate-200 pl-3">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+              <Checkbox
+                color="teal"
+                checked={adxFilter}
+                onCheckedChange={(checked) => setAdxFilter(checked === true)}
+              />
+              30F ADX过滤
+            </label>
+            <FilterHelp
+              label="30F ADX筛选条件"
+              content="仅显示 30F ADX 状态为低位发散、高位发散或超低位沉寂的合约。"
             />
           </div>
           <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-slate-600">
@@ -616,6 +634,7 @@ export default function OpportunityPanel({
                   revision={revision}
                   opportunitiesOnly={opportunitiesOnly}
                   openingsOnly={openingsOnly}
+                  adxFilter={adxFilter}
                 />
               ))}
           </tbody>
