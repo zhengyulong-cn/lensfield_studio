@@ -1,13 +1,14 @@
-import { Button, Checkbox, Select, Switch } from '@radix-ui/themes'
+import { Button, Checkbox, Select, Switch, Tooltip } from '@radix-ui/themes'
 import { IconAction, interactive } from '../controls'
 import {
   CheckCircledIcon,
   CrossCircledIcon,
   Cross2Icon,
   ReloadIcon,
+  QuestionMarkCircledIcon,
   TargetIcon,
 } from '@radix-ui/react-icons'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { mergeCandles } from '../market'
 import { contractLabel } from '../watchlists'
 import type { Contract, KlineChartData, LiveCandle, OpportunityFeed, Watchlist } from '../types'
@@ -15,6 +16,7 @@ import { calculateSegments } from '../chart/indicators/segment/segment'
 import { formatStructureLabel } from '../chart/indicators/segment/structure'
 import { calculateDevelopingStructure } from '../chart/indicators/segment/developing-structure'
 import { calculateMacd } from '../chart/indicators/macd'
+import { calculateEma } from '../chart/indicators/ema'
 import { calculateCandleSignalFlags } from '../chart/indicators/candle-signals'
 import { classifyVolume } from '../chart/indicators/volume'
 import type { VolumeLevel } from '../chart/indicators/volume'
@@ -22,6 +24,7 @@ import {
   concludeOpportunity,
   matchesFiveMinuteStructure,
   matchesOpportunityFilter,
+  operationDirection,
 } from './opportunity-conclusion'
 import type { ConclusionAnalysis, MacdState } from './opportunity-conclusion'
 
@@ -33,6 +36,20 @@ type PeriodData = {
   status: string
 }
 const initial: PeriodData = { history: [], live: null, error: '', loaded: false, status: '连接中' }
+
+function FilterHelp({ label, content }: { label: string; content: ReactNode }) {
+  return (
+    <Tooltip content={content} delayDuration={350} side="bottom" className="max-w-80!">
+      <button
+        type="button"
+        aria-label={label}
+        className="inline-flex size-5 cursor-help items-center justify-center rounded text-slate-400 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600"
+      >
+        <QuestionMarkCircledIcon width={14} height={14} />
+      </button>
+    </Tooltip>
+  )
+}
 
 function usePeriod(
   symbol: string,
@@ -198,6 +215,10 @@ function analyze(
         : null,
     macd,
     latestCandle: flags.at(-1),
+    ...(includeVolume && {
+      ema20: calculateEma(bars, 20).at(-1)?.value,
+      ema120: calculateEma(bars, 120).at(-1)?.value,
+    }),
   }
   return { structure, structureKind, developing: state, macd, candle, candleVolume, conclusion }
 }
@@ -227,6 +248,7 @@ function Row({
   const thirty = usePeriod(symbol, 1800, feed, auto, revision)
   const a = useMemo(() => analyze(five, false, auto), [five, auto])
   const b = useMemo(() => analyze(thirty, true, auto), [thirty, auto])
+  const operation = operationDirection(b.conclusion)
   const conclusion = concludeOpportunity(b.conclusion, a.conclusion)
   const opening =
     conclusion.direction !== null && matchesFiveMinuteStructure(a.conclusion, conclusion.direction)
@@ -281,6 +303,21 @@ function Row({
         </button>
       </th>
       {[
+        {
+          text:
+            operation === 'bullish'
+              ? '寻找做多机会'
+              : operation === 'bearish'
+                ? '寻找做空机会'
+                : b.conclusion.status === 'loading'
+                  ? '加载中…'
+                  : b.conclusion.status === 'error'
+                    ? '行情异常'
+                    : b.conclusion.status === 'conflict'
+                      ? '信号冲突'
+                      : '数据不足',
+          kind: operation === 'bullish' ? -1 : operation === 'bearish' ? 1 : undefined,
+        },
         { text: b.developing },
         { text: b.structure, kind: b.structureKind },
         { text: b.macd },
@@ -292,7 +329,7 @@ function Row({
       ].map(({ text, kind, volume }, index) => (
         <td
           key={index}
-          className={`border-b border-slate-100 px-4 py-3 align-middle text-xs leading-5 wrap-break-word ${index === 4 ? 'border-l border-l-slate-200/80' : ''} ${kind === -1 ? 'font-medium text-red-600' : kind === 1 ? 'font-medium text-green-700' : 'text-slate-600'}`}
+          className={`border-b border-slate-100 px-4 py-3 align-middle text-xs leading-5 wrap-break-word ${index === 5 ? 'border-l border-l-slate-200/80' : ''} ${kind === -1 ? 'font-medium text-red-600' : kind === 1 ? 'font-medium text-green-700' : 'text-slate-600'}`}
         >
           {text}
           {volume !== undefined &&
@@ -416,22 +453,48 @@ export default function OpportunityPanel({
             <ReloadIcon />
             刷新扫描
           </Button>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
-            <Checkbox
-              color="teal"
-              checked={opportunitiesOnly}
-              onCheckedChange={(checked) => setOpportunitiesOnly(checked === true)}
+          <div className="flex items-center gap-1.5">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+              <Checkbox
+                color="teal"
+                checked={opportunitiesOnly}
+                onCheckedChange={(checked) => setOpportunitiesOnly(checked === true)}
+              />
+              只看多空机会
+            </label>
+            <FilterHelp
+              label="多空机会筛选条件"
+              content={
+                <div className="space-y-1 leading-5">
+                  <p>显示多头、空头及开仓机会，30F 需同时满足：</p>
+                  <p>多头：操作方向做多，MACD 绿柱减弱或红柱增强，最新 K 线阳包阴或滞跌。</p>
+                  <p>空头：操作方向做空，MACD 红柱减弱或绿柱增强，最新 K 线阴包阳或滞涨。</p>
+                  <p>操作方向优先依据受阻结构，否则按 EMA20 与 EMA120 比较。</p>
+                </div>
+              }
             />
-            只看多空机会
-          </label>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
-            <Checkbox
-              color="teal"
-              checked={openingsOnly}
-              onCheckedChange={(checked) => setOpeningsOnly(checked === true)}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+              <Checkbox
+                color="teal"
+                checked={openingsOnly}
+                onCheckedChange={(checked) => setOpeningsOnly(checked === true)}
+              />
+              只看开仓机会
+            </label>
+            <FilterHelp
+              label="开仓机会筛选条件"
+              content={
+                <div className="space-y-1 leading-5">
+                  <p>在满足 30F 多空机会条件的基础上：</p>
+                  <p>开多：5F 最新结构为多头结构或空头受阻。</p>
+                  <p>开空：5F 最新结构为空头结构或多头受阻。</p>
+                  <p>同时勾选「只看多空机会」时，展示所有多空机会。</p>
+                </div>
+              }
             />
-            只看开仓机会
-          </label>
+          </div>
           <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-slate-600">
             <Switch
               color="teal"
@@ -450,6 +513,7 @@ export default function OpportunityPanel({
         <table className="w-full min-w-300 table-fixed border-separate border-spacing-0 text-left text-sm">
           <colgroup>
             <col className="w-36 max-sm:w-24" />
+            <col className="w-36" />
             <col className="w-40" />
             <col className="w-48" />
             <col className="w-28" />
@@ -470,7 +534,7 @@ export default function OpportunityPanel({
                 合约
               </th>
               <th
-                colSpan={4}
+                colSpan={5}
                 scope="colgroup"
                 className="border-b border-slate-200 px-4 py-2 text-xs font-semibold text-slate-800"
               >
@@ -493,6 +557,7 @@ export default function OpportunityPanel({
             </tr>
             <tr>
               {[
+                '操作方向',
                 '构筑段',
                 '最新结构',
                 'MACD',
@@ -505,7 +570,7 @@ export default function OpportunityPanel({
                 <th
                   key={`${index}-${title}`}
                   scope="col"
-                  className={`border-b border-slate-200 px-4 py-2 font-normal whitespace-nowrap ${index === 4 ? 'border-l border-l-slate-200' : ''}`}
+                  className={`border-b border-slate-200 px-4 py-2 font-normal whitespace-nowrap ${index === 5 ? 'border-l border-l-slate-200' : ''}`}
                 >
                   {title}
                 </th>

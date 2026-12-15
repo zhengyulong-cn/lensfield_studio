@@ -1,5 +1,5 @@
 import type { CandlestickData, IChartApi, ISeriesApi, Time } from 'lightweight-charts'
-import { formatStructureLabel } from './structure'
+import { formatStructureLabel, isResistanceStructure } from './structure'
 import type { StructureSignal } from './structure'
 
 /** Draw compact structure labels alongside the existing H/L labels. */
@@ -20,12 +20,11 @@ export function drawStructureLabels(
     if (px === null || py === null || px < 0 || px > width) continue
     const text = formatStructureLabel(signal)
     const x = Math.max(0, Math.min(px + 8, width - context.measureText(text).width))
-    context.fillStyle =
-      signal.pattern === 5 || signal.pattern === 7
-        ? '#c65d00'
-        : signal.kind === -1
-          ? '#b91c1c'
-          : '#15803d'
+    context.fillStyle = isResistanceStructure(signal)
+      ? '#c65d00'
+      : signal.kind === -1
+        ? '#b91c1c'
+        : '#15803d'
     context.textBaseline = signal.kind === 1 ? 'bottom' : 'top'
     context.fillText(text, x, py + (signal.kind === 1 ? -5 : 5))
   }

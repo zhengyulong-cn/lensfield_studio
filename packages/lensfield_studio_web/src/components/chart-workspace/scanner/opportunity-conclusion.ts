@@ -1,5 +1,8 @@
 import type { CandleSignalFlags } from '../chart/indicators/candle-signals.ts'
-import type { StructureSignal } from '../chart/indicators/segment/structure.ts'
+import {
+  isResistanceStructure,
+  type StructureSignal,
+} from '../chart/indicators/segment/structure.ts'
 
 export type MacdState =
   | '红柱增强'
@@ -14,23 +17,31 @@ export type ConclusionAnalysis = {
   structure: StructureSignal | null
   macd: MacdState
   latestCandle?: CandleSignalFlags
+  ema20?: number
+  ema120?: number
 }
 export type Direction = 'bullish' | 'bearish'
 export type ThirtyMinuteResult = { direction: Direction | null; label: string }
 
-/** The directional setup requires the 30-minute structure, MACD and latest candle. */
+/** Resistance takes precedence over the EMA direction. */
+export function operationDirection(analysis: ConclusionAnalysis): Direction | null {
+  if (['loading', 'error', 'empty', 'conflict'].includes(analysis.status)) return null
+  if (analysis.structure && isResistanceStructure(analysis.structure))
+    return analysis.structure.kind === 1 ? 'bearish' : 'bullish'
+  if (!Number.isFinite(analysis.ema20) || !Number.isFinite(analysis.ema120)) return null
+  return analysis.ema20! >= analysis.ema120! ? 'bullish' : 'bearish'
+}
+
+/** The directional setup requires the 30-minute operation direction, MACD and latest candle. */
 export function assessThirtyMinute(analysis: ConclusionAnalysis): ThirtyMinuteResult {
   if (analysis.status === 'loading') return { direction: null, label: '30F加载中' }
   if (analysis.status === 'error') return { direction: null, label: '30F行情异常' }
-  if (
-    analysis.status === 'empty' ||
-    analysis.status === 'insufficient' ||
-    analysis.macd === '数据不足'
-  )
+  if (analysis.status === 'empty' || analysis.macd === '数据不足')
     return { direction: null, label: '30F数据不足' }
   if (analysis.status === 'conflict') return { direction: null, label: '30F信号冲突' }
-  if (!analysis.structure) return { direction: null, label: '暂无机会' }
-  const bullish = analysis.structure.kind === -1
+  const direction = operationDirection(analysis)
+  if (!direction) return { direction: null, label: '30F数据不足' }
+  const bullish = direction === 'bullish'
   const macdMatches = bullish
     ? analysis.macd === '绿柱减弱' || analysis.macd === '红柱增强'
     : analysis.macd === '红柱减弱' || analysis.macd === '绿柱增强'

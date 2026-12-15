@@ -121,16 +121,48 @@ test('equal first pair is resistance for equal or reversed opposite zones', () =
       const pivots = pivotsFor(4, kind)
       if (oppositeRelation === 'reversed') {
         const zone = pivots[1]
-        pivots[3] = { ...pivots[3], lower: zone.lower + (kind === -1 ? -10 : 10), upper: zone.upper + (kind === -1 ? -10 : 10) }
+        pivots[3] = {
+          ...pivots[3],
+          lower: zone.lower + (kind === -1 ? -10 : 10),
+          upper: zone.upper + (kind === -1 ? -10 : 10),
+        }
       }
       const result = matchStructure(pivots)
       assert.equal(result.pattern, 5)
-      assert.equal(formatStructureLabel(result), kind === -1 ? 'L1=L2<L3, 空头受阻' : 'H1=H2>H3, 多头受阻')
+      assert.equal(
+        formatStructureLabel(result),
+        kind === -1 ? 'L1=L2<L3, 空头受阻' : 'H1=H2>H3, 多头受阻',
+      )
     }
     const directional = matchStructure(pivotsFor(1, kind))
     assert.equal(directional.pattern, 2)
     const missing = pivotsFor(4, kind).filter((pivot) => pivot.kind === kind)
     assert.equal(matchStructure(missing), null)
+  }
+})
+
+test('equal second pair is resistance only when opposite zones overlap or reverse', () => {
+  for (const kind of [-1, 1]) {
+    const directional = pivotsFor(2, kind)
+    assert.equal(matchStructure(directional).pattern, 3)
+    for (const relation of ['equal', 'reversed']) {
+      const pivots = pivotsFor(2, kind)
+      const first = pivots[1]
+      const offset = relation === 'equal' ? 0 : kind === -1 ? -10 : 10
+      pivots[3] = { ...pivots[3], lower: first.lower + offset, upper: first.upper + offset }
+      const result = matchStructure(pivots)
+      assert.equal(result.pattern, 8)
+      assert.equal(
+        formatStructureLabel(result),
+        kind === -1 ? 'L1<L2=L3, 空头受阻' : 'H1>H2=H3, 多头受阻',
+      )
+      assert.equal(calculateStructures(pivots).at(-1).pattern, 8)
+    }
+    const missing = pivotsFor(2, kind).filter((pivot) => pivot.kind === kind)
+    assert.equal(matchStructure(missing), null)
+    const missingZone = pivotsFor(2, kind)
+    missingZone[3].lower = null
+    assert.equal(matchStructure(missingZone), null)
   }
 })
 
@@ -153,7 +185,10 @@ test('three adjacent overlaps identify a triple rejection without requiring firs
     const result = matchStructure(pivots)
     assert.equal(compareZones(pivots[0], pivots[2]), 'less')
     assert.equal(result.pattern, 7)
-    assert.equal(formatStructureLabel(result), kind === 1 ? 'H1=H2 & H2=H3, 多头受阻' : 'L1=L2 & L2=L3, 空头受阻')
+    assert.equal(
+      formatStructureLabel(result),
+      kind === 1 ? 'H1=H2 & H2=H3, 多头受阻' : 'L1=L2 & L2=L3, 空头受阻',
+    )
     assert.equal(calculateStructures(pivots).length, 1)
     assert.equal(matchStructure(pivots.map((p, i) => (i === 1 ? { ...p, upper: null } : p))), null)
   }

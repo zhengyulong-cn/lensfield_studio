@@ -4,12 +4,17 @@ type Zone = Pick<SegmentPivot, 'upper' | 'lower'>
 export type ZoneRelation = 'less' | 'equal' | 'greater'
 export type StructureSignal = { kind: 1 | -1; index: number; price: number; pattern: number }
 
+export function isResistanceStructure(signal: StructureSignal): boolean {
+  return signal.pattern === 5 || signal.pattern === 7 || signal.pattern === 8
+}
+
 /** Describe the exact matched relations, ordered from the oldest to the latest point. */
 export function formatStructureLabel(signal: StructureSignal): string {
   if (signal.pattern === 7) {
     return signal.kind === 1 ? 'H1=H2 & H2=H3, 多头受阻' : 'L1=L2 & L2=L3, 空头受阻'
   }
   if (signal.pattern === 5) return signal.kind === -1 ? 'L1=L2<L3, 空头受阻' : 'H1=H2>H3, 多头受阻'
+  if (signal.pattern === 8) return signal.kind === -1 ? 'L1<L2=L3, 空头受阻' : 'H1>H2=H3, 多头受阻'
   const forward = signal.kind === -1 ? '<' : '>'
   const backward = signal.kind === -1 ? '>' : '<'
   const relations = [
@@ -54,6 +59,9 @@ export function matchStructure(pivots: SegmentPivot[]): StructureSignal | null {
   const backward: ZoneRelation = current.kind === -1 ? 'greater' : 'less'
   if (r1 === 'equal' && r2 === forward && r3 !== forward) {
     return { kind: current.kind, index: current.index, price: current.price, pattern: 5 }
+  }
+  if (r1 === forward && r2 === 'equal' && r3 !== forward) {
+    return { kind: current.kind, index: current.index, price: current.price, pattern: 8 }
   }
   const patterns: [number, ZoneRelation, ZoneRelation, ZoneRelation][] = [
     [1, forward, forward, forward],

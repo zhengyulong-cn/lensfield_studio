@@ -5,6 +5,7 @@ import {
   matchesFiveMinuteStructure,
   concludeOpportunity,
   matchesOpportunityFilter,
+  operationDirection,
 } from '../src/components/chart-workspace/scanner/opportunity-conclusion.ts'
 
 const flags = (values = {}) => ({
@@ -22,6 +23,27 @@ const analysis = (kind, pattern, macd, signal = flags()) => ({
   structure: { kind, pattern, index: 50, price: 100 },
   macd,
   latestCandle: signal,
+  ema20: kind === -1 ? 101 : 99,
+  ema120: 100,
+})
+
+test('30F resistance overrides EMA and non-resistance uses the EMA comparison', () => {
+  for (const pattern of [5, 7, 8]) {
+    assert.equal(operationDirection({ ...analysis(1, pattern, '红柱减弱'), ema20: 102 }), 'bearish')
+    assert.equal(operationDirection({ ...analysis(-1, pattern, '绿柱减弱'), ema20: 98 }), 'bullish')
+  }
+  for (const structure of [null, { kind: 1, pattern: 1 }, { kind: -1, pattern: 3 }]) {
+    const state = { ...analysis(1, 1, '红柱减弱'), structure }
+    assert.equal(operationDirection({ ...state, ema20: 101 }), 'bullish')
+    assert.equal(operationDirection({ ...state, ema20: 100 }), 'bullish')
+    assert.equal(operationDirection({ ...state, ema20: 99 }), 'bearish')
+    assert.equal(operationDirection({ ...state, ema20: undefined }), null)
+  }
+  assert.equal(operationDirection({ ...analysis(1, 7, '红柱减弱'), status: 'conflict' }), null)
+  assert.equal(
+    operationDirection({ ...analysis(1, 1, '红柱减弱'), status: 'insufficient', structure: null }),
+    'bearish',
+  )
 })
 
 test('30F bullish and bearish setups accept both matching MACD states and both candle forms', () => {
@@ -55,7 +77,7 @@ test('30F requires matching structure, MACD and the current candle', () => {
       ...analysis(-1, 1, '绿柱减弱', flags({ rawBullishEngulfing: true })),
       structure: null,
     }).direction,
-    null,
+    'bullish',
   )
 })
 
@@ -82,7 +104,7 @@ test('conflicting signals, errors and missing shadow history never produce an op
 })
 
 test('5F structure matches direction including resistance, and rejects errors', () => {
-  for (const pattern of [1, 5, 7]) {
+  for (const pattern of [1, 5, 7, 8]) {
     assert.equal(matchesFiveMinuteStructure(analysis(-1, pattern, '红柱增强'), 'bullish'), true)
     assert.equal(matchesFiveMinuteStructure(analysis(1, pattern, '绿柱增强'), 'bearish'), true)
     assert.equal(matchesFiveMinuteStructure(analysis(1, pattern, '红柱增强'), 'bullish'), false)
@@ -113,6 +135,39 @@ test('opening opportunity requires both the full 30F setup and matching 5F struc
   assert.deepEqual(
     concludeOpportunity(bullish, { ...analysis(-1, 1, '红柱增强'), status: 'error' }),
     { direction: 'bullish', label: '多头机会', detail: '5F行情异常' },
+  )
+})
+
+test('opening conclusion follows 30F operation direction, independently of non-resistance structure', () => {
+  const bull = {
+    ...analysis(1, 1, '绿柱减弱', flags({ longLowerShadow: true })),
+    ema20: 100,
+    ema120: 100,
+  }
+  const bear = {
+    ...analysis(-1, 1, '红柱减弱', flags({ longUpperShadow: true })),
+    ema20: 99,
+    ema120: 100,
+  }
+  assert.equal(concludeOpportunity(bull, analysis(-1, 8, '数据不足')).label, '开多机会')
+  assert.equal(concludeOpportunity(bear, analysis(1, 8, '数据不足')).label, '开空机会')
+  assert.equal(
+    concludeOpportunity(
+      { ...bull, structure: null, status: 'insufficient' },
+      analysis(-1, 1, '数据不足'),
+    ).label,
+    '开多机会',
+  )
+  assert.equal(
+    concludeOpportunity(
+      { ...bull, structure: { kind: 1, pattern: 8 } },
+      analysis(-1, 1, '数据不足'),
+    ).label,
+    '暂无机会',
+  )
+  assert.equal(
+    concludeOpportunity(bull, { ...analysis(-1, 8, '数据不足'), status: 'insufficient' }).label,
+    '多头机会',
   )
 })
 

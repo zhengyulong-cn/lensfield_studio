@@ -92,12 +92,12 @@ test('30F engulfing and long shadows check only the latest bar, ignoring conflic
 
 test('5F reversal and resistance signals mirror long and short positions', () => {
   assert.equal(fiveMinuteSignal([]), null)
-  for (const pattern of [1, 2, 3, 4, 5, 6, 7]) {
+  for (const pattern of [1, 2, 3, 4, 5, 6, 7, 8]) {
     const bull = structureSignal({ kind: -1, pattern })
     const bear = structureSignal({ kind: 1, pattern })
     assert.equal(bull.against, 'short')
     assert.equal(bear.against, 'long')
-    assert.match(bull.reason, [5, 7].includes(pattern) ? /空头受阻/ : /多头结构/)
-    assert.match(bear.reason, [5, 7].includes(pattern) ? /多头受阻/ : /空头结构/)
+    assert.match(bull.reason, [5, 7, 8].includes(pattern) ? /空头受阻/ : /多头结构/)
+    assert.match(bear.reason, [5, 7, 8].includes(pattern) ? /多头受阻/ : /空头结构/)
   }
 })

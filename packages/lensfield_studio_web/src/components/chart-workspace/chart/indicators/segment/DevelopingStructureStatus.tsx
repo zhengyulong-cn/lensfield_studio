@@ -2,13 +2,14 @@
 import type { CandlestickData, Time } from 'lightweight-charts'
 import { calculateDevelopingStructure } from './developing-structure'
 import { calculateSegments } from './segment'
-import { formatStructureLabel } from './structure'
+import { formatStructureLabel, isResistanceStructure } from './structure'
 
 export default function DevelopingStructureStatus({ data }: { data: CandlestickData<Time>[] }) {
   const status = useMemo(() => calculateDevelopingStructure(data, calculateSegments(data)), [data])
   let detail: string
   let structure: string | undefined
   let structureKind: 1 | -1 | undefined
+  let resistance = false
   if (status.type === 'unavailable') detail = '暂无构筑段信号'
   else if (status.type === 'conflict') detail = '看涨与看跌信号冲突，等待下一根 K 线'
   else {
@@ -20,6 +21,7 @@ export default function DevelopingStructureStatus({ data }: { data: CandlestickD
         ? '历史数据不足'
         : '没有结构'
     structureKind = status.structure?.kind
+    resistance = !!status.structure && isResistanceStructure(status.structure)
   }
 
   return (
@@ -34,11 +36,13 @@ export default function DevelopingStructureStatus({ data }: { data: CandlestickD
           <span className="mx-1.5 text-slate-300">|</span>
           <span
             className={
-              structureKind === -1
-                ? 'text-red-600'
-                : structureKind === 1
-                  ? 'text-green-700'
-                  : undefined
+              resistance
+                ? 'text-orange-700'
+                : structureKind === -1
+                  ? 'text-red-600'
+                  : structureKind === 1
+                    ? 'text-green-700'
+                    : undefined
             }
           >
             {structure}

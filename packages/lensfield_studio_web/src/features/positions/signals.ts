@@ -3,6 +3,7 @@ import { calculateSegments } from '../../components/chart-workspace/chart/indica
 import { calculateDevelopingStructure } from '../../components/chart-workspace/chart/indicators/segment/developing-structure.ts'
 import {
   formatStructureLabel,
+  isResistanceStructure,
   type StructureSignal,
 } from '../../components/chart-workspace/chart/indicators/segment/structure.ts'
 import type { KlineChartData } from '../../components/chart-workspace/types'
@@ -42,7 +43,7 @@ export function candleSignal(bars: KlineChartData[]): Signal | null {
 
 export function structureSignal(structure: StructureSignal): Signal {
   const bullish = structure.kind === -1
-  const resistance = structure.pattern === 5 || structure.pattern === 7
+  const resistance = isResistanceStructure(structure)
   const label = resistance ? (bullish ? '空头受阻' : '多头受阻') : bullish ? '多头结构' : '空头结构'
   return {
     against: bullish ? 'short' : 'long',
