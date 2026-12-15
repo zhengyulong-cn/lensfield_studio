@@ -7,6 +7,7 @@ import Charts from './pages/Charts'
 import Home from './pages/Home'
 import DataManagement from './pages/DataManagement'
 import TradeRecords from './pages/TradeRecords'
+import OpeningLots from './pages/OpeningLots'
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
               <Route path="/charts" element={<Charts />} />
               <Route path="/data" element={<DataManagement />} />
               <Route path="/trade-records" element={<TradeRecords />} />
+              <Route path="/opening-lots" element={<OpeningLots />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

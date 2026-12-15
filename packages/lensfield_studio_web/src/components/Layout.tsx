@@ -5,6 +5,7 @@ import PositionMonitor from '../features/positions/PositionMonitor'
 const navigation = [
   { to: '/', label: '首页', end: true },
   { to: '/charts', label: '图表', end: false },
+  { to: '/opening-lots', label: '开仓手数', end: false },
   { to: '/trade-records', label: '交易记录', end: false },
   { to: '/data', label: '数据管理', end: false },
 ]

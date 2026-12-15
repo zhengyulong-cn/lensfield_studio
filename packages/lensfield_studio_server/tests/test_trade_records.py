@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from io import BytesIO
@@ -14,6 +15,8 @@ from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.mysql import create_tables
 from app.infrastructure.trade_repository import trade_accounts
 from app.infrastructure.future_instrument_repository import future_instruments
+from app.infrastructure.kline_repository import klines
+from app.infrastructure.watchlist_repository import watchlists
 from app.middlewares.exceptions import register_exception_handlers
 from app.routers import accounts as account_routes, trade_records as record_routes, uploads as upload_routes
 
@@ -69,7 +72,10 @@ class JournalTests(unittest.TestCase):
     def test_account_encryption_and_password_update(self):
         result = self.client.post("/accounts", json=self.account)
         self.assertEqual(result.status_code, 201)
-        self.assertEqual(result.json(), {"id": 1, "name": "主账户", "account": "0001"})
+        self.assertEqual(result.json(), {
+            "id": 1, "name": "主账户", "account": "0001",
+            "capital": None, "volatility_ratio": None,
+        })
         self.assertNotIn("password", self.client.get("/accounts").text)
         self.assertNotIn("password", self.client.get("/accounts/1").text)
         password = select(trade_accounts.c.password_encrypted)
@@ -83,6 +89,54 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.cipher.decrypt(self.db.scalar(password)), b"new-test")
         self.assertEqual(self.client.delete("/accounts/1").status_code, 204)
         self.assertEqual(self.client.get("/accounts").json(), [])
+
+    def test_account_capital_and_volatility_settings(self):
+        created = self.client.post("/accounts", json={
+            **self.account, "capital": 1000000.25, "volatility_ratio": 1.5,
+        })
+        self.assertEqual(created.status_code, 201, created.text)
+        self.assertEqual(created.json()["capital"], 1000000.25)
+        self.assertEqual(created.json()["volatility_ratio"], 1.5)
+        self.assertEqual(self.client.get("/accounts").json()[0], created.json())
+        update = {"name": "主账户", "account": "0001"}
+        preserved = self.client.put("/accounts/1", json=update).json()
+        self.assertEqual(preserved["capital"], 1000000.25)
+        self.assertEqual(preserved["volatility_ratio"], 1.5)
+        changed = self.client.put("/accounts/1", json={
+            **update, "capital": None, "volatility_ratio": 0.5,
+        }).json()
+        self.assertIsNone(changed["capital"])
+        self.assertEqual(changed["volatility_ratio"], 0.5)
+        for invalid in ({"capital": 0}, {"capital": -1}, {"capital": 1.001},
+                        {"volatility_ratio": 0}, {"volatility_ratio": 0.001}):
+            with self.subTest(invalid=invalid):
+                result = self.client.put("/accounts/1", json={**update, **invalid})
+                self.assertEqual(result.status_code, 422, result.text)
+        self.assertEqual(self.client.get("/accounts/1").json(), changed)
+
+    def test_opening_lots_uses_latest_close_and_rounded_lots_across_watchlists(self):
+        self.client.post("/accounts", json={**self.account, "capital": 1250, "volatility_ratio": 0.5})
+        symbol = {"exchange": "DCE", "contract": "jm2705"}
+        missing = {"exchange": "CZCE", "contract": "SA701"}
+        self.db.execute(watchlists.insert(), [
+            {"name": "列表一", "contracts": [symbol, missing]}, {"name": "列表二", "contracts": [symbol]},
+        ])
+        self.db.execute(future_instruments.insert().values(
+            **symbol, contract_name="焦煤", price_tick=2, tick_value=10, active=True,
+        ))
+        for hour, price in [(9, 200), (10, 100)]:
+            self.db.execute(klines.insert().values(
+                **symbol, source="tqsdk", date_time=datetime(2026, 12, 15, hour),
+                open=price, high=price, low=price, close=price, volume=1, hold=1,
+            ))
+        self.db.commit()
+        response = self.client.get("/accounts/1/opening-lots")
+        self.assertEqual(response.status_code, 200, response.text)
+        unavailable, result = response.json()
+        self.assertEqual(unavailable["contract"], "SA701")
+        self.assertIsNone(unavailable["lots"])
+        self.assertEqual((result["price"], result["lots"], result["tick_pnl"]), (100, 1.3, 13))
+        self.assertEqual(self.client.get("/accounts/999/opening-lots").status_code, 404)
 
     def test_trade_isolation_and_image_lifetime(self):
         self.client.post("/accounts", json=self.account)

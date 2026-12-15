@@ -1,6 +1,12 @@
 import type { UploadedFile } from '../../apis/uploads.ts'
 
-export type Account = { id: number; name: string; account: string }
+export type Account = {
+  id: number
+  name: string
+  account: string
+  capital: number | null
+  volatility_ratio: number | null
+}
 export type Direction = 'long' | 'short'
 export type TradeInput = {
   contract: string

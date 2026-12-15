@@ -13,6 +13,8 @@ trade_accounts = Table(
     Column("name", String(100), nullable=False),
     Column("account", String(128), nullable=False, unique=True),
     Column("password_encrypted", LargeBinary, nullable=False),
+    Column("capital", Numeric(20, 2)),
+    Column("volatility_ratio", Numeric(10, 2)),
 )
 
 trade_records = Table(

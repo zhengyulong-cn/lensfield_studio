@@ -1,5 +1,6 @@
 """Trading accounts. API responses never include credentials."""
 
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -11,17 +12,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.trade_repository import trade_accounts
 from app.services.account_password import encrypt_password
+from app.services.opening_lots import watchlist_sizing
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 Session = Annotated[AsyncSession, Depends(get_mysql_session)]
-public_fields = select(trade_accounts.c.id, trade_accounts.c.name, trade_accounts.c.account)
+public_fields = select(
+    trade_accounts.c.id, trade_accounts.c.name, trade_accounts.c.account,
+    trade_accounts.c.capital, trade_accounts.c.volatility_ratio,
+)
 Password = Annotated[SecretStr, Field(min_length=1, max_length=256)]
+Capital = Annotated[Decimal, Field(gt=0, max_digits=20, decimal_places=2, allow_inf_nan=False)]
+VolatilityRatio = Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=2, allow_inf_nan=False)]
 
 
 class AccountInput(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     account: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
     password: Password | None = None
+    capital: Capital | None = None
+    volatility_ratio: VolatilityRatio | None = None
 
 
 class AccountCreate(AccountInput):
@@ -43,8 +52,17 @@ async def get_account(account_id: int, session: Session):
     return account
 
 
+@router.get("/{account_id}/opening-lots")
+async def opening_lots(account_id: int, session: Session):
+    account = await get_account(account_id, session)
+    return await watchlist_sizing(session, account["capital"], account["volatility_ratio"])
+
+
 async def save_account(body: AccountInput, session: AsyncSession, account_id: int | None = None):
     values = {"name": body.name, "account": body.account}
+    for field in ("capital", "volatility_ratio"):
+        if field in body.model_fields_set:
+            values[field] = getattr(body, field)
     if body.password is not None:
         values["password_encrypted"] = encrypt_password(body.password)
     try:
@@ -61,7 +79,7 @@ async def save_account(body: AccountInput, session: AsyncSession, account_id: in
     except IntegrityError as exc:
         await session.rollback()
         raise HTTPException(409, "该交易账号已存在") from exc
-    return {"id": account_id, "name": body.name, "account": body.account}
+    return await get_account(account_id, session)
 
 
 @router.post("", status_code=201)

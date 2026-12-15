@@ -5,6 +5,7 @@
 服务启动时自动创建缺失的表。交易账户存储在 `trade_accounts` 中，交易记录通过 `trade_records.account_id` 关联 `trade_accounts.id`。接口使用工作台的登录鉴权，部署配置见 `docs/单用户登录功能设计.md`。
 
 - `/api/v1/accounts` 管理交易账户。交易账号唯一，已有交易记录的账户不能直接删除。密码使用 Fernet 加密，接口不回传密码。编辑时省略 `password` 可保留原密码。
+- 交易账户支持可选的账户资金 `capital` 和单品种波动比例 `volatility_ratio`，均为大于零、最多两位小数的数值。比例以百分数填写，例如 1 表示单品种波动 1% 对应账户资金波动 1%。已有数据库运行 `uv run python -m app.migrate_trade_account_settings` 添加这两列，已有记录默认留空；新建表无需运行。
 - 默认在首次保存密码时生成服务目录下的 `.account.key`。也可在首次使用前将 `ACCOUNT_ENCRYPTION_KEY` 配置为有效的 Fernet 密钥。请将密钥与数据库分开保管并备份，迁移时沿用同一密钥。丢失或更换密钥会导致原密码无法解密。
 - `/api/v1/accounts/{account_id}/trade-records` 管理该账户的交易记录。时间按北京时间存储，未平仓时平仓时间和价格均留空。手数为正整数，开平仓价格、手续费和操作盈亏使用 JSON 数字，最多两位小数。手续费和操作盈亏按整笔交易填写，系统不会自动扣减手续费。
 - `POST /api/v1/accounts/{account_id}/trade-records/calibrate-profit` 接受 `{"ids": [1, 2]}`，按合约的最小波动单位和一手最小波动重算所选记录的操作盈亏。多单使用 `(平仓价 - 开仓价) / 最小波动单位 × 一手最小波动 × 手数`，空单取反，未平仓写入 0，结果保留两位小数且不扣手续费。返回已更新的 `updated` ID 列表和未处理的 `skipped` 原因；合约不存在、有多个匹配或缺少波动参数时跳过对应记录。支持不区分大小写的合约代码或 `交易所.合约代码`，并包含已到期合约。
