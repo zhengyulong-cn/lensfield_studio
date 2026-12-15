@@ -14,6 +14,17 @@ export type CandleSignalFlags = {
 
 const SHADOW_PERIOD = 150
 
+export function candleSignalMarkers(flags: CandleSignalFlags) {
+  return {
+    below: [flags.bullishEngulfing && '⏫', flags.longLowerShadow && '👆']
+      .filter(Boolean)
+      .join(' '),
+    above: [flags.bearishEngulfing && '⏬', flags.longUpperShadow && '👇']
+      .filter(Boolean)
+      .join(' '),
+  }
+}
+
 /** Compute the same signals used by the standalone marker indicator. */
 export function calculateCandleSignalFlags(bars: CandlestickData<Time>[]): CandleSignalFlags[] {
   const signals: CandleSignalFlags[] = []
@@ -62,14 +73,7 @@ export function calculateCandleSignals(bars: CandlestickData<Time>[]): SeriesMar
   const signals = calculateCandleSignalFlags(bars)
   for (let i = 0; i < bars.length; i++) {
     const bar = bars[i]
-    const {
-      bullishEngulfing: firstBull,
-      bearishEngulfing: firstBear,
-      longUpperShadow: longUpper,
-      longLowerShadow: longLower,
-    } = signals[i]
-    const below = [firstBull && '⏫', longLower && '👆'].filter(Boolean).join(' ')
-    const above = [firstBear && '⏬', longUpper && '👇'].filter(Boolean).join(' ')
+    const { below, above } = candleSignalMarkers(signals[i])
     if (below)
       markers.push({
         time: bar.time,

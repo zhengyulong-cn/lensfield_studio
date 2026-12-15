@@ -20,10 +20,9 @@ import { calculateAdx, calculateAdxState } from '../chart/indicators/adx'
 import { calculateEma } from '../chart/indicators/ema'
 import { calculateCandleSignalFlags } from '../chart/indicators/candle-signals'
 import { classifyVolume } from '../chart/indicators/volume'
-import type { VolumeLevel } from '../chart/indicators/volume'
+import { formatCandleTime, selectCandleHistory } from './candle-history'
 import {
   concludeOpportunity,
-  matchesFiveMinuteStructure,
   matchesOpportunityFilter,
   operationDirection,
 } from './opportunity-conclusion'
@@ -49,6 +48,30 @@ function FilterHelp({ label, content }: { label: string; content: ReactNode }) {
         <QuestionMarkCircledIcon width={14} height={14} />
       </button>
     </Tooltip>
+  )
+}
+
+function OpportunityConditions({ opening = false }: { opening?: boolean }) {
+  return (
+    <div className="space-y-2 leading-5">
+      <div>
+        <p className="font-semibold">{opening ? '开多机会' : '多头机会'}</p>
+        <p>30F 操作方向为「寻找做多机会」，MACD 绿柱减弱或红柱增强。</p>
+        <p>30F「包含 / 影线」最近 3 条中，至少 1 根阳包阴或滞跌 K 线放量，天量也计入。</p>
+        {opening && <p>5F 最新结构为多头结构或空头受阻。</p>}
+      </div>
+      <div>
+        <p className="font-semibold">{opening ? '开空机会' : '空头机会'}</p>
+        <p>30F 操作方向为「寻找做空机会」，MACD 红柱减弱或绿柱增强。</p>
+        <p>30F「包含 / 影线」最近 3 条中，至少 1 根阴包阳或滞涨 K 线放量，天量也计入。</p>
+        {opening && <p>5F 最新结构为空头结构或多头受阻。</p>}
+      </div>
+      {opening ? (
+        <p>同时勾选「只看多空机会」时，也只显示开多和开空机会。</p>
+      ) : (
+        <p>多空机会包含开多和开空机会。操作方向优先依据受阻结构，否则比较 EMA20 和 EMA120。</p>
+      )}
+    </div>
   )
 }
 
@@ -101,7 +124,7 @@ function usePeriod(
 
 function analyze(
   data: PeriodData,
-  includeVolume = false,
+  isThirtyMinute = false,
   auto = false,
 ): {
   structure: string
@@ -109,8 +132,7 @@ function analyze(
   developing: string
   macd: string
   adx?: string
-  candle: string
-  candleVolume?: VolumeLevel
+  candleStatus?: string
   conclusion: ConclusionAnalysis
 } {
   if (!data.loaded)
@@ -119,7 +141,7 @@ function analyze(
       developing: '加载中…',
       macd: '加载中…',
       adx: '加载中…',
-      candle: '加载中…',
+      candleStatus: '加载中…',
       conclusion: { status: 'loading', structure: null, macd: '数据不足' },
     }
   if (data.error)
@@ -128,7 +150,7 @@ function analyze(
       developing: '—',
       macd: '—',
       adx: '行情异常',
-      candle: '—',
+      candleStatus: '行情异常',
       conclusion: { status: 'error', structure: null, macd: '数据不足' },
     }
   const bars = data.history.length ? mergeCandles(data.history, data.live) : []
@@ -138,7 +160,7 @@ function analyze(
       developing: '—',
       macd: '—',
       adx: '数据不足',
-      candle: '—',
+      candleStatus: '暂无 K 线',
       conclusion: { status: 'empty', structure: null, macd: '数据不足' },
     }
   const pivots = calculateSegments(bars)
@@ -179,32 +201,13 @@ function analyze(
               : '无连续变化'
   }
   const flags = calculateCandleSignalFlags(bars)
-  let candle = '暂无'
-  let signalIndex: number | undefined
-  for (let i = flags.length - 1; i >= 0; i--) {
-    const f = flags[i]
-    const markers = [
-      f.rawBullishEngulfing && '⏫',
-      f.rawBearishEngulfing && '⏬',
-      f.longLowerShadow && '👆',
-      f.longUpperShadow && '👇',
-    ].filter(Boolean)
-    if (markers.length) {
-      candle = `${markers.join(' ')} · ${flags.length - 1 - i} 根前`
-      signalIndex = i
-      break
-    }
-  }
-  const candleVolume =
-    includeVolume && signalIndex !== undefined
-      ? classifyVolume(
-          bars.map(({ volume, ...bar }) => ({
-            ...bar,
-            customValues: volume === undefined ? bar.customValues : { ...bar.customValues, volume },
-          })),
-        )[signalIndex]
-      : undefined
-  const adxState = includeVolume ? calculateAdxState(calculateAdx(bars)) : null
+  const volumes = classifyVolume(
+    bars.map(({ volume, ...bar }) => ({
+      ...bar,
+      customValues: volume === undefined ? bar.customValues : { ...bar.customValues, volume },
+    })),
+  )
+  const adxState = isThirtyMinute ? calculateAdxState(calculateAdx(bars)) : null
   const conclusion: ConclusionAnalysis = {
     status:
       auto && ['行情不连续', '未开启采集或未同步', '连接断开，重连中'].includes(data.status)
@@ -221,13 +224,13 @@ function analyze(
         : null,
     macd,
     adx: adxState,
-    latestCandle: flags.at(-1),
-    ...(includeVolume && {
+    recentCandles: selectCandleHistory(bars, flags, volumes),
+    ...(isThirtyMinute && {
       ema20: calculateEma(bars, 20).at(-1)?.value,
       ema120: calculateEma(bars, 120).at(-1)?.value,
     }),
   }
-  const adx = includeVolume
+  const adx = isThirtyMinute
     ? conclusion.status === 'error'
       ? '行情异常'
       : (adxState ?? '状态待确认')
@@ -238,10 +241,39 @@ function analyze(
     developing: state,
     macd,
     adx,
-    candle,
-    candleVolume,
     conclusion,
   }
+}
+
+function CandleHistory({ analysis }: { analysis: ReturnType<typeof analyze> }) {
+  if (analysis.candleStatus) return <span>{analysis.candleStatus}</span>
+  const items = analysis.conclusion.recentCandles ?? []
+  const volumeLabels = {
+    high: '放量',
+    extreme: '天量',
+    normal: '未放量',
+    unavailable: '成交量数据不足',
+  }
+  return (
+    <div className="max-h-36 space-y-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
+      {!items.length && <p>暂无形态</p>}
+      {items.map((item, index) => (
+        <div key={index} className="flex flex-wrap items-center gap-x-1.5">
+          <span aria-label="K线形态">{item.markers.join(' ')}</span>
+          <time className="whitespace-nowrap tabular-nums">{formatCandleTime(item.time)}</time>
+          <span title={volumeLabels[item.volume]} aria-label={volumeLabels[item.volume]} role="img">
+            {item.volume === 'unavailable' ? (
+              <span className="text-slate-500">—</span>
+            ) : item.volume === 'normal' ? (
+              <CrossCircledIcon className="text-red-600" />
+            ) : (
+              <CheckCircledIcon className="text-green-600" />
+            )}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function Row({
@@ -273,11 +305,9 @@ function Row({
   const b = useMemo(() => analyze(thirty, true, auto), [thirty, auto])
   const operation = operationDirection(b.conclusion)
   const conclusion = concludeOpportunity(b.conclusion, a.conclusion)
-  const opening =
-    conclusion.direction !== null && matchesFiveMinuteStructure(a.conclusion, conclusion.direction)
   const visible = matchesOpportunityFilter(
     conclusion.direction,
-    opening,
+    conclusion.opening,
     opportunitiesOnly,
     openingsOnly,
     adxFilter,
@@ -347,39 +377,17 @@ function Row({
         { text: b.structure, kind: b.structureKind },
         { text: b.adx ?? '—' },
         { text: b.macd },
-        { text: b.candle, volume: b.candleVolume },
+        { text: <CandleHistory analysis={b} /> },
         { text: a.developing },
         { text: a.structure, kind: a.structureKind },
         { text: a.macd },
-        { text: a.candle },
-      ].map(({ text, kind, volume }, index) => (
+        { text: <CandleHistory analysis={a} /> },
+      ].map(({ text, kind }, index) => (
         <td
           key={index}
           className={`border-b border-slate-100 px-4 py-3 align-middle text-xs leading-5 wrap-break-word ${index === 6 ? 'border-l border-l-slate-200/80' : ''} ${kind === -1 ? 'font-medium text-red-600' : kind === 1 ? 'font-medium text-green-700' : 'text-slate-600'}`}
         >
           {text}
-          {volume !== undefined &&
-            (volume === 'unavailable' ? (
-              <span
-                className="ml-1.5 text-slate-500"
-                title="成交量数据不足"
-                aria-label="成交量数据不足"
-              >
-                —
-              </span>
-            ) : volume === 'high' || volume === 'extreme' ? (
-              <CheckCircledIcon
-                className="ml-1.5 inline-block align-[-2px] text-green-600"
-                aria-label={volume === 'high' ? '放量' : '天量'}
-                role="img"
-              />
-            ) : (
-              <CrossCircledIcon
-                className="ml-1.5 inline-block align-[-2px] text-red-600"
-                aria-label="未放量"
-                role="img"
-              />
-            ))}
         </td>
       ))}
       <td
@@ -489,17 +497,7 @@ export default function OpportunityPanel({
               />
               只看多空机会
             </label>
-            <FilterHelp
-              label="多空机会筛选条件"
-              content={
-                <div className="space-y-1 leading-5">
-                  <p>显示多头、空头及开仓机会，30F 需同时满足：</p>
-                  <p>多头：操作方向做多，MACD 绿柱减弱或红柱增强，最新 K 线阳包阴或滞跌。</p>
-                  <p>空头：操作方向做空，MACD 红柱减弱或绿柱增强，最新 K 线阴包阳或滞涨。</p>
-                  <p>操作方向优先依据受阻结构，否则按 EMA20 与 EMA120 比较。</p>
-                </div>
-              }
-            />
+            <FilterHelp label="多空机会筛选条件" content={<OpportunityConditions />} />
           </div>
           <div className="flex items-center gap-1.5">
             <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
@@ -510,17 +508,7 @@ export default function OpportunityPanel({
               />
               只看开仓机会
             </label>
-            <FilterHelp
-              label="开仓机会筛选条件"
-              content={
-                <div className="space-y-1 leading-5">
-                  <p>在满足 30F 多空机会条件的基础上：</p>
-                  <p>开多：5F 最新结构为多头结构或空头受阻。</p>
-                  <p>开空：5F 最新结构为空头结构或多头受阻。</p>
-                  <p>同时勾选「只看多空机会」时，展示所有多空机会。</p>
-                </div>
-              }
-            />
+            <FilterHelp label="开仓机会筛选条件" content={<OpportunityConditions opening />} />
           </div>
           <div className="flex items-center gap-1.5 border-l border-slate-200 pl-3">
             <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
@@ -559,11 +547,11 @@ export default function OpportunityPanel({
             <col className="w-48" />
             <col className="w-28" />
             <col className="w-28" />
-            <col className="w-36" />
+            <col className="w-60" />
             <col className="w-40" />
             <col className="w-48" />
             <col className="w-28" />
-            <col className="w-36" />
+            <col className="w-60" />
             <col className="w-32 max-sm:w-24" />
           </colgroup>
           <thead className="sticky top-0 z-20 bg-slate-50 text-xs text-slate-500">
