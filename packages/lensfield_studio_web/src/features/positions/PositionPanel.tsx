@@ -227,7 +227,7 @@ function Configuration({ lists, symbol, onSelect }: Omit<Props, 'onClose'>) {
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
   }, [])
-  const [openOnly, setOpenOnly] = useState(false)
+  const [openOnly, setOpenOnly] = useState(true)
   const [editing, setEditing] = useState<Position | 'new'>()
   const rows = (data ?? []).filter((p) => !openOnly || !p.closed_at)
   const symbols = [...new Set(lists.flatMap((list) => list.symbols))]
@@ -240,7 +240,7 @@ function Configuration({ lists, symbol, onSelect }: Omit<Props, 'onClose'>) {
             color="teal"
             onCheckedChange={(v) => setOpenOnly(v === true)}
           />
-          仅未平仓
+          持仓
         </label>
         <Button size="1" color="teal" disabled={!symbols.length} onClick={() => setEditing('new')}>
           <PlusIcon />
