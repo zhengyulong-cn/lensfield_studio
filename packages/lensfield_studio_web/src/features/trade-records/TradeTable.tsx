@@ -116,11 +116,11 @@ function Details({
           ))}
           <div>
             <h3 className="mb-2 text-xs text-slate-500">开平仓截图</h3>
-            {trade.screenshot_ids.length
-              ? trade.screenshot_ids.map((id, i) => (
+            {trade.screenshots.length
+              ? trade.screenshots.map((file, i) => (
                   <a
-                    key={id}
-                    href={imageUrl(id)}
+                    key={file.id}
+                    href={imageUrl(file)}
                     target="_blank"
                     rel="noreferrer"
                     title="查看原图"
@@ -129,7 +129,7 @@ function Details({
                     <img
                       className="w-full rounded-md border border-slate-200"
                       loading="lazy"
-                      src={imageUrl(id)}
+                      src={imageUrl(file)}
                       alt={`开平仓截图 ${i + 1}`}
                     />
                   </a>
@@ -231,17 +231,17 @@ export default function TradeTable({ rows, onEdit, onDelete }: Props) {
                 </td>
               ))}
               <td className="text-center">
-                {row.screenshot_ids.length ? (
+                {row.screenshots.length ? (
                   <Button
                     color="teal"
                     variant="soft"
                     size="1"
                     className={press}
-                    aria-label={`查看 ${row.screenshot_ids.length} 张截图`}
+                    aria-label={`查看 ${row.screenshots.length} 张截图`}
                     onClick={() => setDetail(row)}
                   >
                     <ImageIcon />
-                    {row.screenshot_ids.length}
+                    {row.screenshots.length}
                   </Button>
                 ) : (
                   '—'

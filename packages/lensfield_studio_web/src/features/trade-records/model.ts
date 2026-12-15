@@ -1,3 +1,5 @@
+import type { UploadedFile } from '../../apis/uploads.ts'
+
 export type Account = { id: number; name: string; account: string }
 export type Direction = 'long' | 'short'
 export type TradeInput = {
@@ -13,7 +15,7 @@ export type TradeInput = {
   open_reason: string
   close_reason: string
   reflection: string
-  screenshot_ids: string[]
+  screenshots: UploadedFile[]
 }
 export type Trade = TradeInput & { id: number; account_id: number }
 
@@ -52,7 +54,7 @@ export function tradeFromForm(data: FormData, direction: Direction): TradeInput 
     open_reason: field('open_reason'),
     close_reason: field('close_reason'),
     reflection: field('reflection'),
-    screenshot_ids: [],
+    screenshots: [],
   }
 }
 

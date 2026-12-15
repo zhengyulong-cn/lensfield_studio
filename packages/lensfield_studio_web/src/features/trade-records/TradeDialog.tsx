@@ -3,7 +3,7 @@ import { SegmentedControl, TextArea, TextField } from '@radix-ui/themes'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import FileUpload from '../../components/FileUpload'
 import { saveJson } from '../../apis/request'
-import { uploadFiles, type ImageItem } from '../../apis/uploads'
+import { uploadImages, type ImageItem } from '../../apis/uploads'
 import { tradesQuery, tradePath } from './api'
 import FormDialog, { label } from './FormDialog'
 import { tradeFromForm, type Account, type Direction, type Trade } from './model'
@@ -37,14 +37,13 @@ function AmountInput({
 
 export default function TradeDialog({ account, trade, onClose }: Props) {
   const [direction, setDirection] = useState<Direction>(trade?.direction ?? 'long')
-  const [images, setImages] = useState<ImageItem[]>(trade?.screenshot_ids ?? [])
+  const [images, setImages] = useState<ImageItem[]>(trade?.screenshots ?? [])
   const client = useQueryClient()
   const save = useMutation({
     mutationFn: async (data: FormData) => {
       const payload = tradeFromForm(data, direction)
-      payload.screenshot_ids = await uploadFiles(images)
-      // Keep staged IDs so retrying a failed save won't upload the same files twice.
-      setImages(payload.screenshot_ids)
+      payload.screenshots = await uploadImages(images, 'trade-records')
+      setImages(payload.screenshots)
       const path = tradePath(account.id)
       return saveJson<Trade>(trade ? `${path}/${trade.id}` : path, trade ? 'PUT' : 'POST', payload)
     },

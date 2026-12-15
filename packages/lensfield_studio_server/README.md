@@ -2,13 +2,13 @@
 
 ## 交易记录与截图
 
-服务启动时自动创建缺失的表。交易账户存储在 `trade_accounts` 中，交易记录通过 `trade_records.account_id` 关联 `trade_accounts.id`，截图存储在 `uploads` 中。服务未提供登录鉴权，请仅在可信的本机环境使用，避免将接口暴露到公网。
+服务启动时自动创建缺失的表。交易账户存储在 `trade_accounts` 中，交易记录通过 `trade_records.account_id` 关联 `trade_accounts.id`。接口使用工作台的登录鉴权，部署配置见 `docs/单用户登录功能设计.md`。
 
 - `/api/v1/accounts` 管理交易账户。交易账号唯一，已有交易记录的账户不能直接删除。密码使用 Fernet 加密，接口不回传密码。编辑时省略 `password` 可保留原密码。
 - 默认在首次保存密码时生成服务目录下的 `.account.key`。也可在首次使用前将 `ACCOUNT_ENCRYPTION_KEY` 配置为有效的 Fernet 密钥。请将密钥与数据库分开保管并备份，迁移时沿用同一密钥。丢失或更换密钥会导致原密码无法解密。
 - `/api/v1/accounts/{account_id}/trade-records` 管理该账户的交易记录。时间按北京时间存储，未平仓时平仓时间和价格均留空。手数为正整数，开平仓价格、手续费和操作盈亏使用 JSON 数字，最多两位小数。手续费和操作盈亏按整笔交易填写，系统不会自动扣减手续费。
-- `POST /api/v1/uploads` 使用 multipart 表单，重复提交字段 `files` 可批量上传 PNG、JPEG 或 WebP。每批最多 12 张、合计 32 MB，单张最多 8 MB、3200 万像素。通过 `GET /api/v1/uploads/{id}` 查看图片。
-- 记录的 `screenshot_ids` 按展示顺序引用上传结果，每条记录最多 12 张。图片保存在 MySQL 中，移除截图或删除记录时同步删除关联图片。未关联的临时图片在 24 小时后的下一次上传时清理。
+- `POST /api/v1/uploads` 使用 multipart 表单，字段 `prefix` 指定功能目录，重复提交字段 `files` 批量上传。每批最多 12 个文件、合计 32 MB，单个最多 8 MB。前缀只能包含小写字母、数字及单个连接符 `-`、`_`。文件存入服务目录 `storage/{prefix}/`，以随机文件名保存；返回对象包含 `prefix`、`id`、原文件 `name` 和 `size`。通过 `GET /api/v1/uploads/{prefix}/{id}` 访问文件。
+- 交易记录的 `screenshots` 按展示顺序保存上传返回的对象数组，每条最多 12 张。截图使用 `trade-records` 前缀，保存记录时校验文件存在及 PNG、JPEG、WebP 格式，图片最多 3200 万像素。移除截图或删除记录不会删除文件，上传后取消保存也会留下文件。备份和迁移数据库时需要同时备份 `storage` 目录，可按需清理不再引用的文件。
 
 ## 启动与行情服务
 

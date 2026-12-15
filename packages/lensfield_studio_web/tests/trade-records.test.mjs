@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { tradeFromForm, filterTrades, displayNumber } from '../src/features/trade-records/model.ts'
-import { uploadFiles, validateImages } from '../src/apis/uploads.ts'
+import { uploadImages, validateImages } from '../src/apis/uploads.ts'
 
 function form(extra = {}) {
   const data = new FormData()
@@ -82,13 +82,21 @@ test('按方向组合筛选合约代码或精确记录 ID', () => {
 
 test('批量上传只提交新增的图片，保留已有截图和选择顺序', async (t) => {
   const image = new File(['test'], 'image.png', { type: 'image/png' })
+  const saved = { prefix: 'trade-records', id: 'saved.png', name: 'saved.png', size: 4 }
+  const first = { prefix: 'trade-records', id: 'first.png', name: 'first.png', size: 4 }
+  const second = { prefix: 'trade-records', id: 'second.png', name: 'second.png', size: 4 }
   const fetch = t.mock.method(globalThis, 'fetch', async (path, options) => {
     assert.equal(path, '/api/v1/uploads')
+    assert.equal(options.body.get('prefix'), 'trade-records')
     assert.equal(options.body.getAll('files').length, 2)
-    return Response.json([{ id: 'first' }, { id: 'second' }], { status: 201 })
+    return Response.json([first, second], { status: 201 })
   })
-  assert.deepEqual(await uploadFiles([image, 'saved', image]), ['first', 'saved', 'second'])
-  assert.deepEqual(await uploadFiles(['old']), ['old'])
+  assert.deepEqual(await uploadImages([image, saved, image], 'trade-records'), [
+    first,
+    saved,
+    second,
+  ])
+  assert.deepEqual(await uploadImages([saved], 'trade-records'), [saved])
   assert.match(validateImages([new File([], 'fake.txt', { type: 'text/plain' })]), /PNG/)
   assert.match(validateImages(Array(13).fill(image)), /12/)
   assert.equal(fetch.mock.callCount(), 1)

@@ -31,6 +31,6 @@ trade_records = Table(
     Column("open_reason", Text, nullable=False),
     Column("close_reason", Text, nullable=False),
     Column("reflection", Text, nullable=False),
-    Column("screenshot_ids", JSON, nullable=False),
+    Column("screenshots", JSON, nullable=False),
     Index("ix_trade_records_account_open", "account_id", "open_time", "id"),
 )

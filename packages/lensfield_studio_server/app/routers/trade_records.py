@@ -15,7 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.kline_repository import BEIJING
 from app.infrastructure.trade_repository import trade_accounts, trade_records
-from app.infrastructure.uploads import replace_uploads
+from starlette.concurrency import run_in_threadpool
+from app.routers.uploads import FileInfo, file_exists, path_for, valid_image
 
 router = APIRouter(prefix="/accounts/{account_id}/trade-records", tags=["trade-records"])
 Session = Annotated[AsyncSession, Depends(get_mysql_session)]
@@ -36,7 +37,6 @@ Amount = Annotated[
 ]
 Price = Annotated[Amount, Field(gt=0)]
 Note = Annotated[str, Field(max_length=10000)]
-FileId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 
 
 class TradeInput(BaseModel):
@@ -53,7 +53,7 @@ class TradeInput(BaseModel):
     open_reason: Note = ""
     close_reason: Note = ""
     reflection: Note = ""
-    screenshot_ids: list[FileId] = Field(default_factory=list, max_length=12)
+    screenshots: list[FileInfo] = Field(default_factory=list, max_length=12)
 
     @field_validator("open_time", "close_time")
     @classmethod
@@ -72,7 +72,7 @@ class TradeInput(BaseModel):
             raise ValueError("平仓时间与平仓价格需一起填写")
         if self.close_time is not None and self.close_time < self.open_time:
             raise ValueError("平仓时间不能早于开仓时间")
-        if len(set(self.screenshot_ids)) != len(self.screenshot_ids):
+        if len({(file.prefix, file.id) for file in self.screenshots}) != len(self.screenshots):
             raise ValueError("截图不能重复")
         return self
 
@@ -104,12 +104,11 @@ async def find_record(session: AsyncSession, account_id: int, record_id: int, *,
     return record
 
 
-async def save_files(session: AsyncSession, previous: list[str], current: list[str]):
-    try:
-        await replace_uploads(session, previous, current)
-    except ValueError as exc:
-        await session.rollback()
-        raise HTTPException(422, str(exc)) from exc
+async def validate_files(files: list[FileInfo]):
+    for file in files:
+        if (file.prefix != "trade-records" or not await file_exists(file)
+                or not await run_in_threadpool(valid_image, path_for(file.prefix, file.id))):
+            raise HTTPException(422, "截图不存在或不属于交易记录，请重新上传")
 
 
 @router.get("", response_model=list[Trade])
@@ -129,7 +128,7 @@ async def get_record(account_id: int, record_id: int, session: Session):
 @router.post("", status_code=201, response_model=Trade)
 async def create_record(account_id: int, body: TradeInput, session: Session):
     await require_account(session, account_id, lock=True)
-    await save_files(session, [], body.screenshot_ids)
+    await validate_files(body.screenshots)
     result = await session.execute(insert(trade_records).values(account_id=account_id, **body.model_dump()))
     await session.commit()
     return Trade(id=result.inserted_primary_key[0], account_id=account_id, **body.model_dump())
@@ -138,7 +137,7 @@ async def create_record(account_id: int, body: TradeInput, session: Session):
 @router.put("/{record_id}", response_model=Trade)
 async def update_record(account_id: int, record_id: int, body: TradeInput, session: Session):
     record = await find_record(session, account_id, record_id, lock=True)
-    await save_files(session, record["screenshot_ids"], body.screenshot_ids)
+    await validate_files(body.screenshots)
     await session.execute(update(trade_records).where(matches(account_id, record_id)).values(**body.model_dump()))
     await session.commit()
     return Trade(id=record_id, account_id=account_id, **body.model_dump())
@@ -146,8 +145,7 @@ async def update_record(account_id: int, record_id: int, body: TradeInput, sessi
 
 @router.delete("/{record_id}", status_code=204)
 async def delete_record(account_id: int, record_id: int, session: Session):
-    record = await find_record(session, account_id, record_id, lock=True)
-    await save_files(session, record["screenshot_ids"], [])
+    await find_record(session, account_id, record_id, lock=True)
     await session.execute(delete(trade_records).where(matches(account_id, record_id)))
     await session.commit()
     return Response(status_code=204)

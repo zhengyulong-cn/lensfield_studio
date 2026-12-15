@@ -1,4 +1,6 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from io import BytesIO
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -6,12 +8,11 @@ from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import create_engine, func, inspect, select
+from sqlalchemy import create_engine, inspect, select
 
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.mysql import create_tables
 from app.infrastructure.trade_repository import trade_accounts
-from app.infrastructure.uploads import uploads
 from app.middlewares.exceptions import register_exception_handlers
 from app.routers import accounts as account_routes, trade_records as record_routes, uploads as upload_routes
 
@@ -24,6 +25,9 @@ def image():
 
 class JournalTests(unittest.TestCase):
     def setUp(self):
+        storage = self.enterContext(TemporaryDirectory())
+        self.storage = Path(storage)
+        self.enterContext(patch("app.routers.uploads.STORAGE_ROOT", self.storage))
         engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
         self.addCleanup(engine.dispose)
         self.db = engine.connect()
@@ -82,15 +86,16 @@ class JournalTests(unittest.TestCase):
     def test_trade_isolation_and_image_lifetime(self):
         self.client.post("/accounts", json=self.account)
         self.client.post("/accounts", json={**self.account, "account": "0002"})
-        response = self.client.post("/uploads", files=[image(), image()])
+        response = self.client.post("/uploads", data={"prefix": "trade-records"}, files=[image(), image()])
         self.assertEqual(response.status_code, 201)
-        ids = [item["id"] for item in response.json()]
-        self.assertEqual(len(set(ids)), 2)
-        payload = {**self.trade, "screenshot_ids": ids}
+        files = response.json()
+        self.assertEqual(len({item["id"] for item in files}), 2)
+        self.assertTrue(all((self.storage / item["prefix"] / item["id"]).is_file() for item in files))
+        payload = {**self.trade, "screenshots": files}
         result = self.client.post(self.path, json=payload)
         self.assertEqual(result.status_code, 201, result.text)
         row = self.client.get(self.path).json()[0]
-        self.assertEqual(row["screenshot_ids"], ids)
+        self.assertEqual(row["screenshots"], files)
         self.assertEqual(row["open_time"], "2026-01-02T09:05:03")
         self.assertEqual(row["open_price"], 1250.12)
         self.assertEqual(row["fee"], 1.25)
@@ -102,25 +107,26 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.client.get(other + "/1").status_code, 404)
         self.assertEqual(self.client.put(other + "/1", json=self.trade).status_code, 404)
         self.assertEqual(self.client.delete(other + "/1").status_code, 404)
-        self.assertEqual(self.client.post(other, json=payload).status_code, 422)
+        self.assertEqual(self.client.post(other, json=payload).status_code, 201)
         edit = {**payload, "close_time": "2026-01-02T13:00:01", "close_price": 1240,
-                "profit": -20.25, "close_reason": "平仓", "reflection": "复盘", "screenshot_ids": ids[1:]}
+                "profit": -20.25, "close_reason": "平仓", "reflection": "复盘", "screenshots": files[1:]}
         response = self.client.put(self.path + "/1", json=edit)
         self.assertEqual(response.status_code, 200, response.text)
         detail = self.client.get(self.path + "/1").json()
         self.assertEqual(detail["reflection"], "复盘")
         self.assertEqual(detail["close_price"], 1240)
         self.assertEqual(detail["profit"], -20.25)
-        self.assertEqual(self.client.get("/uploads/" + ids[0]).status_code, 404)
-        self.assertEqual(self.client.get("/uploads/" + ids[1]).content, image()[1][1])
+        url = lambda file: "/uploads/" + file["prefix"] + "/" + file["id"]
+        self.assertEqual(self.client.get(url(files[0])).content, image()[1][1])
+        self.assertEqual(self.client.get(url(files[1])).content, image()[1][1])
         self.assertEqual(self.client.delete(self.path + "/1").status_code, 204)
-        self.assertEqual(self.client.get("/uploads/" + ids[1]).status_code, 404)
+        self.assertEqual(self.client.get(url(files[1])).content, image()[1][1])
         self.assertEqual(self.client.delete("/accounts/1").status_code, 204)
 
     def test_bad_input_is_rejected_before_writes(self):
         bad = ("files", ("fake.jpg", b"not an image", "image/jpeg"))
-        self.assertEqual(self.client.post("/uploads", files=[image(), bad]).status_code, 422)
-        self.assertEqual(self.db.scalar(select(func.count()).select_from(uploads)), 0)
+        result = self.client.post("/uploads", data={"prefix": "trade-records"}, files=[bad])
+        self.assertEqual(result.status_code, 201)
         self.client.post("/accounts", json=self.account)
         for patch_data in [
             {"lots": 0}, {"lots": 1.5}, {"lots": "2"}, {"direction": "invalid"},
@@ -128,9 +134,27 @@ class JournalTests(unittest.TestCase):
             {"open_price": 1.001}, {"fee": 0.001}, {"profit": -1.001},
             {"close_time": "2026-01-02T13:00", "close_price": 1.001},
             {"close_price": 1200}, {"close_time": "2025-01-01T00:00", "close_price": 1},
-            {"screenshot_ids": ["0" * 32]}, {"screenshot_ids": ["0" * 32] * 2},
+            {"screenshots": [{"prefix":"trade-records", "id":"0" * 32 + ".png", "name":"x.png", "size":1}]},
+            {"screenshots": result.json()}, {"screenshots": result.json() * 2},
         ]:
             with self.subTest(patch_data=patch_data):
                 result = self.client.post(self.path, json={**self.trade, **patch_data})
                 self.assertEqual(result.status_code, 422, result.text)
         self.assertEqual(self.client.get(self.path).json(), [])
+
+    def test_public_upload_prefix_and_download(self):
+        self.assertNotIn("uploads", inspect(self.db).get_table_names())
+        self.assertEqual(self.client.post("/uploads", files=[image()]).status_code, 422)
+        self.assertEqual(self.client.post("/uploads", data={"prefix": "../escape"}, files=[image()]).status_code, 422)
+        text_file = ("files", ("note.txt", b"hello", "text/plain"))
+        result = self.client.post("/uploads", data={"prefix": "notes"}, files=[text_file])
+        self.assertEqual(result.status_code, 201, result.text)
+        file = result.json()[0]
+        self.assertEqual((self.storage / "notes" / file["id"]).read_bytes(), b"hello")
+        response = self.client.get("/uploads/notes/" + file["id"])
+        self.assertEqual(response.content, b"hello")
+        self.assertEqual(response.headers["content-type"], "application/octet-stream")
+        self.assertTrue(response.headers["content-disposition"].startswith("attachment"))
+        self.assertEqual(self.client.get("/uploads/notes/" + "0" * 32).status_code, 404)
+        self.assertEqual(self.client.post("/uploads", data={"prefix": "notes"}, files=[image(), ("files", ("large.bin", b"x" * (8 * 1024 * 1024 + 1), "application/octet-stream"))]).status_code, 413)
+        self.assertEqual(len(list((self.storage / "notes").iterdir())), 1)

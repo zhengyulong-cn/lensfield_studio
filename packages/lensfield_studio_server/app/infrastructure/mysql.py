@@ -25,7 +25,7 @@ def create_mysql_engine(settings: Settings) -> AsyncEngine:
 
 def create_tables(connection: Connection) -> None:
     # Register all tables even when running the standalone database initializer.
-    from app.infrastructure import future_instrument_repository, position_repository, trade_repository, uploads, watchlist_repository
+    from app.infrastructure import future_instrument_repository, position_repository, trade_repository, watchlist_repository
 
     metadata.create_all(connection)
 

@@ -1,73 +1,115 @@
-"""Reusable multipart image upload and preview endpoints."""
+"""Reusable filesystem-backed file uploads and authenticated downloads."""
 
-from datetime import datetime, timedelta, timezone
+import mimetypes
+import re
 from io import BytesIO
+from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field
 from PIL import Image, UnidentifiedImageError
-from sqlalchemy import delete, insert, select
-from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app.infrastructure.dependencies import get_mysql_session
-from app.infrastructure.uploads import uploads
+from app.config import PROJECT_DIR
 
 router = APIRouter(prefix="/uploads", tags=["uploads"])
-Session = Annotated[AsyncSession, Depends(get_mysql_session)]
+STORAGE_ROOT = PROJECT_DIR / "storage"
 MAX_FILES = 12
 MAX_BYTES = 8 * 1024 * 1024
 MAX_BATCH_BYTES = 32 * 1024 * 1024
-FORMATS = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}
+PREFIX_PATTERN = r"^[a-z0-9]+(?:[-_][a-z0-9]+)*$"
+FILE_PATTERN = r"^[a-f0-9]{32}(?:\.[a-z0-9]{1,10})?$"
 
 
-def image_type(content: bytes) -> str:
+class FileInfo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    prefix: str = Field(pattern=PREFIX_PATTERN, max_length=64)
+    id: str = Field(pattern=FILE_PATTERN, max_length=43)
+    name: str = Field(min_length=1, max_length=255)
+    size: int = Field(ge=0, le=MAX_BYTES, strict=True)
+
+
+def path_for(prefix: str, file_id: str) -> Path:
+    if not re.fullmatch(PREFIX_PATTERN, prefix) or len(prefix) > 64 or not re.fullmatch(FILE_PATTERN, file_id):
+        raise HTTPException(404, "文件不存在")
+    root = STORAGE_ROOT.resolve()
+    path = (root / prefix / file_id).resolve()
+    if path.parent != root / prefix:
+        raise HTTPException(404, "文件不存在")
+    return path
+
+
+async def file_exists(file: FileInfo) -> bool:
+    path = path_for(file.prefix, file.id)
+    return await run_in_threadpool(path.is_file) and (await run_in_threadpool(path.stat)).st_size == file.size
+
+
+def write_batch(items: list[tuple[Path, bytes]]) -> None:
+    written = []
     try:
-        with Image.open(BytesIO(content), formats=list(FORMATS)) as image:
+        for path, content in items:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as target:
+                written.append(path)
+                target.write(content)
+    except Exception:
+        for path in written:
+            path.unlink(missing_ok=True)
+        raise
+
+
+def valid_image(path: Path) -> bool:
+    try:
+        content = path.read_bytes()
+        with Image.open(BytesIO(content), formats=["PNG", "JPEG", "WEBP"]) as image:
             if image.width * image.height > 32_000_000:
-                raise HTTPException(413, "图片像素过大")
-            media_type = FORMATS[image.format]
+                return False
+            actual_format = image.format
             image.verify()
-        with Image.open(BytesIO(content), formats=list(FORMATS)) as image:
+        with Image.open(BytesIO(content), formats=["PNG", "JPEG", "WEBP"]) as image:
             image.load()
-        return media_type
-    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
-        raise HTTPException(422, "请上传有效的 PNG、JPEG 或 WebP 图片") from exc
+        return path.suffix in {"PNG": {".png"}, "JPEG": {".jpg", ".jpeg"}, "WEBP": {".webp"}}[actual_format]
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+        return False
 
 
-@router.post("", status_code=201)
-async def upload_files(files: list[UploadFile], session: Session):
+@router.post("", status_code=201, response_model=list[FileInfo])
+async def upload_files(prefix: Annotated[str, Form(pattern=PREFIX_PATTERN, max_length=64)], files: Annotated[list[UploadFile], File()]):
     if not 1 <= len(files) <= MAX_FILES:
-        raise HTTPException(422, f"每次上传 1 至 {MAX_FILES} 张图片")
+        raise HTTPException(422, f"每次上传 1 至 {MAX_FILES} 个文件")
     if sum(file.size or 0 for file in files) > MAX_BATCH_BYTES:
-        raise HTTPException(413, "一次上传的图片总大小不能超过 32 MB")
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
-    staged = []
+        raise HTTPException(413, "一次上传的文件总大小不能超过 32 MB")
+    items = []
+    records = []
+    total = 0
     for file in files:
         content = await file.read(MAX_BYTES + 1)
+        total += len(content)
         if len(content) > MAX_BYTES:
-            raise HTTPException(413, "单张图片不能超过 8 MB")
-        media_type = await run_in_threadpool(image_type, content)
-        staged.append({
-            "id": uuid4().hex, "name": (file.filename or "image")[:255],
-            "media_type": media_type, "content": content,
-        })
+            raise HTTPException(413, "单个文件不能超过 8 MB")
+        if total > MAX_BATCH_BYTES:
+            raise HTTPException(413, "一次上传的文件总大小不能超过 32 MB")
+        name = (file.filename or "file").replace("\\", "/").rsplit("/", 1)[-1][:255] or "file"
+        suffix = Path(name).suffix.lower()
+        if not re.fullmatch(r"\.[a-z0-9]{1,10}", suffix):
+            suffix = ""
+        info = FileInfo(prefix=prefix, id=uuid4().hex + suffix, name=name, size=len(content))
+        records.append(info)
+        items.append((path_for(prefix, info.id), content))
+    await run_in_threadpool(write_batch, items)
+    return records
 
-    await session.execute(delete(uploads).where(uploads.c.expires_at <= now))
-    for item in staged:
-        await session.execute(insert(uploads).values(**item, expires_at=now + timedelta(days=1)))
-    await session.commit()
-    return [{"id": item["id"], "name": item["name"]} for item in staged]
 
-
-@router.get("/{file_id}")
-async def read_file(file_id: str, session: Session):
-    row = (await session.execute(
-        select(uploads.c.media_type, uploads.c.content).where(uploads.c.id == file_id)
-    )).one_or_none()
-    if row is None:
+@router.get("/{prefix}/{file_id}")
+async def read_file(prefix: str, file_id: str):
+    path = path_for(prefix, file_id)
+    if not await run_in_threadpool(path.is_file):
         raise HTTPException(404, "文件不存在")
-    return Response(content=row.content, media_type=row.media_type, headers={
-        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
-    })
+    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    inline = media_type in {"image/png", "image/jpeg", "image/webp", "image/gif"}
+    return FileResponse(path, media_type=media_type if inline else "application/octet-stream", filename=path.name,
+                        content_disposition_type="inline" if inline else "attachment",
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})

@@ -1,13 +1,15 @@
 import { request } from './request.ts'
 
-export type ImageItem = string | File
-export const imageUrl = (id: string) => `/api/v1/uploads/${encodeURIComponent(id)}`
+export type UploadedFile = { prefix: string; id: string; name: string; size: number }
+export type ImageItem = UploadedFile | File
+export const imageUrl = (file: UploadedFile) =>
+  `/api/v1/uploads/${encodeURIComponent(file.prefix)}/${encodeURIComponent(file.id)}`
 export const maxFiles = 12
 const mb = 1024 * 1024
 
 export function validateImages(items: ImageItem[]) {
   if (items.length > maxFiles) return `最多可添加 ${maxFiles} 张图片`
-  const files = items.filter((item) => typeof item !== 'string')
+  const files = items.filter((item): item is File => item instanceof File)
   if (files.some((file) => !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)))
     return '请选择 PNG、JPEG 或 WebP 图片'
   if (files.some((file) => file.size > 8 * mb)) return '单张图片不能超过 8 MB'
@@ -16,18 +18,22 @@ export function validateImages(items: ImageItem[]) {
   return ''
 }
 
-export async function uploadFiles(items: ImageItem[]): Promise<string[]> {
+export async function uploadFiles(files: File[], prefix: string): Promise<UploadedFile[]> {
+  if (!files.length) return []
+  const data = new FormData()
+  data.append('prefix', prefix)
+  for (const file of files) data.append('files', file)
+  const result = await request<UploadedFile[]>('/uploads', { method: 'POST', body: data })
+  if (result.length !== files.length) throw new Error('文件上传不完整，请重试')
+  return result
+}
+
+export async function uploadImages(items: ImageItem[], prefix: string): Promise<UploadedFile[]> {
   const error = validateImages(items)
   if (error) throw new Error(error)
-  const files = items.filter((item) => typeof item !== 'string')
-  if (!files.length) return items as string[]
-  const data = new FormData()
-  for (const file of files) data.append('files', file)
-  const result = await request<{ id: string; name: string }[]>('/uploads', {
-    method: 'POST',
-    body: data,
-  })
-  if (result.length !== files.length) throw new Error('图片上传不完整，请重试')
+  const files = items.filter((item): item is File => item instanceof File)
+  if (!files.length) return items as UploadedFile[]
+  const result = await uploadFiles(files, prefix)
   let index = 0
-  return items.map((item) => (typeof item === 'string' ? item : result[index++].id))
+  return items.map((item) => (item instanceof File ? result[index++] : item))
 }

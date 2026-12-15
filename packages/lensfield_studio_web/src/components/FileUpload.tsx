@@ -7,7 +7,7 @@ function Thumbnail({ image, index }: { image: ImageItem; index: number }) {
   const ref = useRef<HTMLImageElement>(null)
   useEffect(() => {
     const node = ref.current
-    if (!node || typeof image === 'string') return
+    if (!node || !(image instanceof File)) return
     const url = URL.createObjectURL(image)
     node.src = url
     return () => URL.revokeObjectURL(url)
@@ -16,7 +16,7 @@ function Thumbnail({ image, index }: { image: ImageItem; index: number }) {
     <img
       ref={ref}
       alt={`图片 ${index + 1}`}
-      src={typeof image === 'string' ? imageUrl(image) : undefined}
+      src={image instanceof File ? undefined : imageUrl(image)}
       className="h-16 w-24 rounded-md border border-slate-200 bg-slate-50 object-contain"
     />
   )
