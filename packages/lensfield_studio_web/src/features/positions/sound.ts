@@ -1,4 +1,5 @@
 let audio: AudioContext | undefined
+let playingUntil = 0
 
 function prepare() {
   if (!window.AudioContext) return
@@ -14,22 +15,32 @@ export function enableSounds() {
     document.removeEventListener('keydown', prepare)
     void audio?.close()
     audio = undefined
+    playingUntil = 0
   }
 }
 
 export function playAlert() {
   prepare()
-  if (!audio) return
-  for (const offset of [0, 0.19]) {
-    const start = audio.currentTime + offset
-    const tone = audio.createOscillator()
-    const volume = audio.createGain()
-    tone.frequency.value = offset ? 880 : 660
-    volume.gain.setValueAtTime(0, start)
-    volume.gain.linearRampToValueAtTime(0.15, start + 0.012)
-    volume.gain.exponentialRampToValueAtTime(0.001, start + 0.16)
-    tone.connect(volume).connect(audio.destination)
-    tone.start(start)
-    tone.stop(start + 0.17)
+  // Share one chime when several positions trigger together.
+  if (!audio || audio.currentTime < playingUntil) return
+  const now = audio.currentTime
+  for (const offset of [0, 1.1, 2.2]) {
+    for (const [delay, frequency] of [
+      [0, 660],
+      [0.38, 880],
+    ]) {
+      const start = now + offset + delay
+      const tone = audio.createOscillator()
+      const volume = audio.createGain()
+      tone.frequency.value = frequency
+      volume.gain.setValueAtTime(0, start)
+      volume.gain.linearRampToValueAtTime(0.3, start + 0.015)
+      volume.gain.setValueAtTime(0.3, start + 0.18)
+      volume.gain.exponentialRampToValueAtTime(0.001, start + 0.34)
+      tone.connect(volume).connect(audio.destination)
+      tone.start(start)
+      playingUntil = start + 0.35
+      tone.stop(playingUntil)
+    }
   }
 }
