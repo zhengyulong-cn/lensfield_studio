@@ -17,12 +17,14 @@ export async function fetchKlines(
   symbol: string,
   interval: number,
   signal: AbortSignal,
+  completeOnly = false,
 ): Promise<KlineChartData[]> {
   const params = new URLSearchParams({
     ...contractRef(symbol),
     interval_seconds: String(interval),
     data_length: '1000',
   })
+  if (completeOnly) params.set('complete_only', 'true')
   const rows = await request<ApiKline[]>(`/futures/klines?${params}`, { signal })
   return normalizeHistory(rows)
 }

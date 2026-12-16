@@ -161,6 +161,7 @@ async def get_klines(
     contract: str = Query(..., min_length=1, max_length=95, pattern=r"^[^.\s]+$"),
     interval_seconds: int = Query(..., gt=0, description="K 线周期，单位为秒"),
     data_length: int = Query(500, gt=0, le=10000, description="返回的 K 线数量"),
+    complete_only: bool = Query(False, description="只返回已完成的周期"),
     session: AsyncSession = Depends(get_mysql_session),
 ) -> list[KlineData]:
     bars_per_candle = {900: 3, 1800: 6, 3600: 12, 10800: 36}.get(interval_seconds)
@@ -173,7 +174,7 @@ async def get_klines(
     if interval_seconds == 300:
         return await get_stored_klines(session, exchange, contract, data_length)
     rows = await get_aggregation_klines(session, exchange, contract, data_length * bars_per_candle + 200)
-    return aggregate_by_count(rows, bars_per_candle, data_length)
+    return aggregate_by_count(rows, bars_per_candle, data_length, complete_only=complete_only)
 
 
 @router.get("/klines/review", summary="按交易时间读取复盘区间及成交所在 K 线")

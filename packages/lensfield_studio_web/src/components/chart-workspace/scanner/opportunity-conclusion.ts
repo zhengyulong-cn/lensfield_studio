@@ -1,9 +1,6 @@
 import type { AdxState } from '../chart/indicators/adx.ts'
 import type { CandleHistoryItem } from './candle-history.ts'
-import {
-  isResistanceStructure,
-  type StructureSignal,
-} from '../chart/indicators/segment/structure.ts'
+import type { StructureSignal } from '../chart/indicators/segment/structure.ts'
 
 export type MacdState =
   | '红柱增强'
@@ -25,30 +22,27 @@ export type ConclusionAnalysis = {
 export type Direction = 'bullish' | 'bearish'
 export type ThirtyMinuteResult = { direction: Direction | null; label: string }
 
-/** Resistance takes precedence over the EMA direction. */
+/** Use the recognized structure before falling back to the EMA direction. */
 export function operationDirection(analysis: ConclusionAnalysis): Direction | null {
   if (['loading', 'error', 'empty', 'conflict'].includes(analysis.status)) return null
-  if (analysis.structure && isResistanceStructure(analysis.structure))
-    return analysis.structure.kind === 1 ? 'bearish' : 'bullish'
+  if (analysis.structure) return analysis.structure.kind === -1 ? 'bullish' : 'bearish'
   if (!Number.isFinite(analysis.ema20) || !Number.isFinite(analysis.ema120)) return null
   return analysis.ema20! >= analysis.ema120! ? 'bullish' : 'bearish'
 }
 
-/** Evaluate the 30-minute direction, MACD and candle conditions. */
+/** Evaluate the 30-minute direction and completed candle conditions. */
 export function assessThirtyMinute(analysis: ConclusionAnalysis): ThirtyMinuteResult {
   if (analysis.status === 'loading') return { direction: null, label: '30F加载中' }
   if (analysis.status === 'error') return { direction: null, label: '30F行情异常' }
-  if (analysis.status === 'empty' || analysis.macd === '数据不足')
-    return { direction: null, label: '30F数据不足' }
+  if (analysis.status === 'empty') return { direction: null, label: '30F数据不足' }
   if (analysis.status === 'conflict') return { direction: null, label: '30F信号冲突' }
   const direction = operationDirection(analysis)
   if (!direction) return { direction: null, label: '30F数据不足' }
   const bullish = direction === 'bullish'
-  const macdMatches = bullish
-    ? analysis.macd === '绿柱减弱' || analysis.macd === '红柱增强'
-    : analysis.macd === '红柱减弱' || analysis.macd === '绿柱增强'
-  if (!macdMatches) return { direction: null, label: '暂无机会' }
-  const candidates = (analysis.recentCandles ?? []).slice(0, 3).filter((item) => item[direction])
+  const recent = (analysis.recentCandles ?? []).slice(0, 3)
+  if (!recent[0]?.[direction] || recent[0][bullish ? 'bearish' : 'bullish'])
+    return { direction: null, label: '暂无机会' }
+  const candidates = recent.filter((item) => item[direction])
   if (candidates.some((item) => item.volume === 'high' || item.volume === 'extreme'))
     return { direction, label: bullish ? '多头机会' : '空头机会' }
   if (candidates.some((item) => item.volume === 'unavailable'))
@@ -66,13 +60,20 @@ export function matchesFiveMinuteStructure(
   )
 }
 
+function matchesLatestCandle(analysis: ConclusionAnalysis, direction: Direction): boolean {
+  const latest = analysis.recentCandles?.[0]
+  const opposite = direction === 'bullish' ? 'bearish' : 'bullish'
+  return !!latest?.[direction] && !latest[opposite]
+}
+
 export function concludeOpportunity(
   thirty: ConclusionAnalysis,
   five: ConclusionAnalysis,
 ): ThirtyMinuteResult & { opening: boolean; detail?: string } {
   const result = assessThirtyMinute(thirty)
   if (!result.direction) return { ...result, opening: false }
-  if (matchesFiveMinuteStructure(five, result.direction))
+  const matchesStructure = matchesFiveMinuteStructure(five, result.direction)
+  if (matchesStructure && matchesLatestCandle(five, result.direction))
     return {
       ...result,
       opening: true,
@@ -87,7 +88,9 @@ export function concludeOpportunity(
           ? '5F数据不足'
           : five.status === 'conflict'
             ? '5F信号冲突'
-            : '5F结构未确认'
+            : !matchesStructure
+              ? '5F结构未确认'
+              : '5F最新形态不符'
   return { ...result, opening: false, detail }
 }
 

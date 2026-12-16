@@ -34,8 +34,15 @@ export function opportunityFeed(
     const current = ++version
     if (current > 1) onUpdate({ refreshing: true })
     try {
-      const rows = await withSlot(() => fetchKlines(symbol, interval, controller.signal))
-      if (!stopped && current === version) onUpdate({ history: rows, error: '' })
+      const [rows, closedHistory] = await withSlot(() =>
+        Promise.all([
+          fetchKlines(symbol, interval, controller.signal),
+          interval === 1800
+            ? fetchKlines(symbol, interval, controller.signal, true)
+            : Promise.resolve(undefined),
+        ]),
+      )
+      if (!stopped && current === version) onUpdate({ history: rows, closedHistory, error: '' })
     } catch (error) {
       if (!stopped && current === version)
         onUpdate({ error: error instanceof Error ? error.message : '行情加载失败' })

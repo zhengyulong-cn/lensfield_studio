@@ -48,6 +48,7 @@ export type OpportunityFeed = (
   onUpdate: (data: {
     refreshing?: boolean
     history?: KlineChartData[]
+    closedHistory?: KlineChartData[]
     live?: LiveCandle | null
     error?: string
     status?: string

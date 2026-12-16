@@ -37,6 +37,13 @@ class KlineAggregationTests(unittest.TestCase):
         self.assertEqual(len(aggregate_by_count(data, 36)), 1)
         self.assertEqual(aggregate_by_count(data, 3)[0].date_time.strftime("%H:%M"), "09:15")
 
+    def test_complete_only_excludes_latest_incomplete_aggregate(self):
+        data = [bar(str(index), 9, 5 + index * 5) for index in range(11)]
+        self.assertEqual(len(aggregate_by_count(data, 6)), 2)
+        self.assertEqual(len(aggregate_by_count(data, 6, complete_only=True)), 1)
+        data.append(bar("11", 10, 0))
+        self.assertEqual(len(aggregate_by_count(data, 6, complete_only=True)), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

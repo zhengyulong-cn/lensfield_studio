@@ -16,7 +16,7 @@ def _trading_day(value: datetime) -> date:
     return local
 
 
-def aggregate_by_count(data: list[KlineData], bars_per_candle: int, limit: int = 500) -> list[KlineData]:
+def aggregate_by_count(data: list[KlineData], bars_per_candle: int, limit: int = 500, *, complete_only: bool = False) -> list[KlineData]:
     if not data:
         return []
     by_day: dict[date, list[KlineData]] = defaultdict(list)
@@ -27,6 +27,8 @@ def aggregate_by_count(data: list[KlineData], bars_per_candle: int, limit: int =
         rows.sort(key=lambda item: item.date_time)
         for offset in range(0, len(rows), bars_per_candle):
             bucket = rows[offset:offset + bars_per_candle]
+            if complete_only and len(bucket) < bars_per_candle and day == max(by_day):
+                continue
             result.append(KlineData(
                 date_time=bucket[-1].date_time,
                 open=bucket[0].open,

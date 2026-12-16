@@ -30,12 +30,20 @@ import type { ConclusionAnalysis, MacdState } from './opportunity-conclusion'
 
 type PeriodData = {
   history: KlineChartData[]
+  closedHistory: KlineChartData[]
   live: LiveCandle | null
   error: string
   loaded: boolean
   status: string
 }
-const initial: PeriodData = { history: [], live: null, error: '', loaded: false, status: '连接中' }
+const initial: PeriodData = {
+  history: [],
+  closedHistory: [],
+  live: null,
+  error: '',
+  loaded: false,
+  status: '连接中',
+}
 
 function FilterHelp({ label, content }: { label: string; content: ReactNode }) {
   return (
@@ -56,20 +64,30 @@ function OpportunityConditions({ opening = false }: { opening?: boolean }) {
     <div className="space-y-2 leading-5">
       <div>
         <p className="font-semibold">{opening ? '开多机会' : '多头机会'}</p>
-        <p>30F 操作方向为「寻找做多机会」，MACD 绿柱减弱或红柱增强。</p>
-        <p>30F「包含 / 影线」最近 3 条中，至少 1 根阳包阴或滞跌 K 线放量，天量也计入。</p>
+        <p>30F 操作方向为「寻找做多机会」。</p>
+        <p>
+          30F 已收盘「包含 / 影线」最近 3 条中，最新一条为阳包阴或滞跌，且至少 1
+          条阳包阴或滞跌放量，天量也计入。
+        </p>
         {opening && <p>5F 最新结构为多头结构或空头受阻。</p>}
+        {opening && <p>5F 最近一条「包含 / 影线」为阳包阴或滞跌。</p>}
       </div>
       <div>
         <p className="font-semibold">{opening ? '开空机会' : '空头机会'}</p>
-        <p>30F 操作方向为「寻找做空机会」，MACD 红柱减弱或绿柱增强。</p>
-        <p>30F「包含 / 影线」最近 3 条中，至少 1 根阴包阳或滞涨 K 线放量，天量也计入。</p>
+        <p>30F 操作方向为「寻找做空机会」。</p>
+        <p>
+          30F 已收盘「包含 / 影线」最近 3 条中，最新一条为阴包阳或滞涨，且至少 1
+          条阴包阳或滞涨放量，天量也计入。
+        </p>
         {opening && <p>5F 最新结构为空头结构或多头受阻。</p>}
+        {opening && <p>5F 最近一条「包含 / 影线」为阴包阳或滞涨。</p>}
       </div>
       {opening ? (
-        <p>同时勾选「只看多空机会」时，也只显示开多和开空机会。</p>
+        <p>同时勾选「预备池」时，也只显示开多和开空机会。</p>
       ) : (
-        <p>多空机会包含开多和开空机会。操作方向优先依据受阻结构，否则比较 EMA20 和 EMA120。</p>
+        <p>
+          多空机会包含开多和开空机会。操作方向依次依据受阻结构、多空结构及 EMA20 与 EMA120 的比较。
+        </p>
       )}
     </div>
   )
@@ -97,6 +115,7 @@ function usePeriod(
         setData((old) => ({
           ...old,
           ...(update.history ? { history: update.history } : {}),
+          ...(update.closedHistory ? { closedHistory: update.closedHistory } : {}),
           error: update.error ?? '',
           loaded: true,
         }))
@@ -200,9 +219,10 @@ function analyze(
               ? '绿柱减弱'
               : '无连续变化'
   }
-  const flags = calculateCandleSignalFlags(bars)
+  const candleBars = isThirtyMinute ? data.closedHistory : bars
+  const flags = calculateCandleSignalFlags(candleBars)
   const volumes = classifyVolume(
-    bars.map(({ volume, ...bar }) => ({
+    candleBars.map(({ volume, ...bar }) => ({
       ...bar,
       customValues: volume === undefined ? bar.customValues : { ...bar.customValues, volume },
     })),
@@ -224,7 +244,7 @@ function analyze(
         : null,
     macd,
     adx: adxState,
-    recentCandles: selectCandleHistory(bars, flags, volumes),
+    recentCandles: selectCandleHistory(candleBars, flags, volumes),
     ...(isThirtyMinute && {
       ema20: calculateEma(bars, 20).at(-1)?.value,
       ema120: calculateEma(bars, 120).at(-1)?.value,
@@ -495,9 +515,9 @@ export default function OpportunityPanel({
                 checked={opportunitiesOnly}
                 onCheckedChange={(checked) => setOpportunitiesOnly(checked === true)}
               />
-              只看多空机会
+              预备池
             </label>
-            <FilterHelp label="多空机会筛选条件" content={<OpportunityConditions />} />
+            <FilterHelp label="预备池筛选条件" content={<OpportunityConditions />} />
           </div>
           <div className="flex items-center gap-1.5">
             <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
@@ -506,9 +526,9 @@ export default function OpportunityPanel({
                 checked={openingsOnly}
                 onCheckedChange={(checked) => setOpeningsOnly(checked === true)}
               />
-              只看开仓机会
+              操作池
             </label>
-            <FilterHelp label="开仓机会筛选条件" content={<OpportunityConditions opening />} />
+            <FilterHelp label="操作池筛选条件" content={<OpportunityConditions opening />} />
           </div>
           <div className="flex items-center gap-1.5 border-l border-slate-200 pl-3">
             <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
