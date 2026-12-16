@@ -1,7 +1,16 @@
 import { useState, useEffect } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertDialog, Badge, Button, Checkbox, Spinner, Switch, Tabs } from '@radix-ui/themes'
-import { BellIcon, Cross2Icon, PlusIcon } from '@radix-ui/react-icons'
+import {
+  AlertDialog,
+  Badge,
+  Button,
+  Checkbox,
+  Spinner,
+  Switch,
+  Tabs,
+  Tooltip,
+} from '@radix-ui/themes'
+import { BellIcon, Cross2Icon, PlusIcon, QuestionMarkCircledIcon } from '@radix-ui/react-icons'
 import { request, saveJson } from '../../apis/request'
 import { IconAction, interactive } from '../../components/chart-workspace/controls'
 import { contractKey, type Watchlist } from '../../components/chart-workspace/watchlists'
@@ -295,10 +304,21 @@ export default function PositionPanel({ onClose, ...props }: Props) {
       className="absolute inset-y-0 right-11 z-10 flex w-[min(22rem,calc(100%-2.75rem))] flex-col border-l border-slate-200 bg-white shadow-lg md:static md:shrink-0 md:shadow-none"
     >
       <header className="flex items-center justify-between px-3 pt-2.5">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-          <BellIcon className="text-teal-700" />
-          持仓监控
-        </h2>
+        <div className="flex items-center gap-1.5">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <BellIcon className="text-teal-700" />
+            持仓监控
+          </h2>
+          <Tooltip content="仅在工作台打开且行情可用时监控。" delayDuration={350}>
+            <button
+              type="button"
+              aria-label="持仓监控运行条件"
+              className="inline-flex size-5 cursor-help items-center justify-center rounded text-slate-400 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600"
+            >
+              <QuestionMarkCircledIcon width={14} height={14} />
+            </button>
+          </Tooltip>
+        </div>
         <IconAction label="收起持仓监控" onClick={onClose}>
           <Cross2Icon />
         </IconAction>
@@ -321,9 +341,6 @@ export default function PositionPanel({ onClose, ...props }: Props) {
           <History onSelect={props.onSelect} />
         </Tabs.Content>
       </Tabs.Root>
-      <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
-        仅在工作台打开且行情可用时监控。
-      </p>
     </aside>
   )
 }

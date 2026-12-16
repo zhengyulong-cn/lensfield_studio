@@ -33,7 +33,6 @@ export type ChartWorkspaceProps = {
   watchlists: WatchlistData
   opportunityFeed: OpportunityFeed
   positions?: {
-    summary: ReactNode
     renderPanel: (close: () => void) => ReactNode
     levels: import('./chart').PriceLevel[]
   }
@@ -121,7 +120,6 @@ export default function ChartWorkspace({
             onRemove={() => {}}
           >
             <div className="isolate flex min-h-0 min-w-0 flex-1 flex-col">
-              {livePositions?.summary}
               <ChartGrid
                 levels={livePositions?.levels}
                 contractName={contracts.find((item) => item.symbol === symbol)?.name}

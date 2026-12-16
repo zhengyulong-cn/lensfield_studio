@@ -3,7 +3,6 @@ import ChartWorkspace from '../components/chart-workspace'
 import { useMemo, useReducer, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import PositionPanel from '../features/positions/PositionPanel'
-import PositionSummary from '../features/positions/PositionSummary'
 import { positionsQuery } from '../features/positions/api'
 import type { WatchlistData } from '../components/chart-workspace/types'
 import { contractKey, firstWatchlistSymbol } from '../components/chart-workspace/watchlists'
@@ -75,7 +74,6 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
       symbol={symbol}
       onSymbolChange={selectContract}
       positions={{
-        summary: positions.length > 0 && <PositionSummary symbol={symbol} positions={positions} />,
         levels,
         renderPanel: (close) => (
           <PositionPanel
