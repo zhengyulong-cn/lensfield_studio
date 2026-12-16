@@ -6,6 +6,8 @@ export const interactive =
 
 export const toolButton = `${interactive} inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px]! font-medium! text-slate-700 enabled:hover:bg-slate-100 aria-expanded:bg-teal-50 aria-expanded:text-teal-800`
 
+export const toolbarButton = `${interactive} inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-xs! font-medium! text-slate-700 enabled:hover:bg-slate-100 aria-expanded:bg-teal-50 aria-expanded:text-teal-800 [&_svg]:size-3.5`
+
 type IconActionProps = ComponentProps<'button'> & { label: string; danger?: boolean }
 
 export function IconAction({ label, danger, children, ...props }: IconActionProps) {

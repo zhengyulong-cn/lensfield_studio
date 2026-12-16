@@ -6,7 +6,7 @@ import {
   CounterClockwiseClockIcon,
   MagnifyingGlassIcon,
 } from '@radix-ui/react-icons'
-import { interactive, toolButton } from './controls'
+import { interactive, toolbarButton } from './controls'
 import { indicators } from './chart/indicators'
 import { intervals } from './config'
 import LayoutPicker from './layout/LayoutPicker'
@@ -40,17 +40,17 @@ export default function Toolbar({
   onLayoutChange,
 }: Props) {
   return (
-    <div className="flex shrink-0 items-center gap-1 overflow-x-auto max-[800px]:flex-wrap border-b border-slate-200 bg-white px-2 py-1.5 whitespace-nowrap [scrollbar-width:thin]">
+    <div className="flex shrink-0 items-center gap-0.5 overflow-x-auto max-[800px]:flex-wrap border-b border-slate-200 bg-white px-2 py-1 whitespace-nowrap [scrollbar-width:thin]">
       <button
         type="button"
         onClick={onSearch}
         aria-haspopup="dialog"
-        className={`${toolButton} border border-slate-200 bg-slate-50`}
+        className={`${toolbarButton} border border-slate-200 bg-slate-50`}
       >
-        <MagnifyingGlassIcon width={16} height={16} />
+        <MagnifyingGlassIcon />
         <span className="max-[450px]:sr-only">搜索合约</span>
       </button>
-      <span className="mx-1.5 h-5 w-px shrink-0 bg-slate-200" />
+      <span className="mx-1 h-4 w-px shrink-0 bg-slate-200" />
       <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="图表周期">
         {intervals.map((item) => (
           <button
@@ -58,20 +58,20 @@ export default function Toolbar({
             type="button"
             aria-pressed={period === item.value}
             onClick={() => onPeriodChange(item.value)}
-            className={`${interactive} h-8 rounded-md px-1.5 text-xs! sm:px-2.5 sm:text-[13px]! font-medium! tabular-nums ${period === item.value ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
+            className={`${interactive} h-7 rounded-md px-1.5 text-xs! sm:px-2 font-medium! tabular-nums ${period === item.value ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
           >
             {item.label}
           </button>
         ))}
       </div>
-      <span className="mx-1.5 h-5 w-px shrink-0 bg-slate-200 max-[800px]:h-0 max-[800px]:basis-full max-[800px]:mx-0" />
+      <span className="mx-1 h-4 w-px shrink-0 bg-slate-200 max-[800px]:h-0 max-[800px]:basis-full max-[800px]:mx-0" />
       <Popover.Root>
         <Popover.Trigger>
-          <button type="button" className={`${toolButton} max-sm:px-1.5`}>
+          <button type="button" className={`${toolbarButton} max-sm:px-1.5`}>
             <BarChartIcon />
             指标
             {enabledIndicators.length > 0 && (
-              <span className="rounded bg-teal-50 px-1.5 text-[11px] leading-5 font-semibold text-teal-800 tabular-nums">
+              <span className="rounded bg-teal-50 px-1 text-[10px] leading-4 font-semibold text-teal-800 tabular-nums">
                 {enabledIndicators.length}
               </span>
             )}
@@ -108,7 +108,7 @@ export default function Toolbar({
           onClick={onExitReview}
           aria-label="退出记录复盘"
           title="退出记录复盘，返回最新行情"
-          className={`${toolButton} bg-teal-50 text-teal-800`}
+          className={`${toolbarButton} bg-teal-50 text-teal-800`}
         >
           复盘 #{reviewId} <Cross2Icon />
         </button>
@@ -119,7 +119,7 @@ export default function Toolbar({
           disabled={layout !== 'single'}
           title={layout !== 'single' ? '回放暂不支持多图布局' : undefined}
           aria-pressed={replayMode !== 'off'}
-          className={`${toolButton} max-sm:px-1.5 aria-pressed:bg-teal-50 aria-pressed:text-teal-800`}
+          className={`${toolbarButton} max-sm:px-1.5 aria-pressed:bg-teal-50 aria-pressed:text-teal-800`}
         >
           <CounterClockwiseClockIcon />
           回放

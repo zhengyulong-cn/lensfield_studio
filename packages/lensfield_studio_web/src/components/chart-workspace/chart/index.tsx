@@ -165,14 +165,14 @@ export default function KlineChart({
     )
     if (data.length && !fittedRef.current) {
       chartRef.current?.timeScale().setVisibleLogicalRange({
-        from: Math.max(0, data.length - 150) - 0.5,
+        from: Math.max(0, data.length - 100) - 0.5,
         to: data.length + 4.5,
       })
       fittedRef.current = true
     }
     if (replayActive && !wasReplayingRef.current && data.length) {
       chartRef.current?.timeScale().setVisibleLogicalRange({
-        from: Math.max(0, data.length - 150) - 0.5,
+        from: Math.max(0, data.length - 100) - 0.5,
         to: data.length + 4.5,
       })
     }

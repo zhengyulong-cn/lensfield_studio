@@ -1,5 +1,5 @@
 import { ChevronDownIcon } from '@radix-ui/react-icons'
-import { interactive, toolButton } from '../controls'
+import { interactive, toolbarButton } from '../controls'
 import { Popover } from '@radix-ui/themes'
 import type { ChartLayout } from './layout'
 
@@ -33,7 +33,7 @@ export default function LayoutPicker({
   return (
     <Popover.Root>
       <Popover.Trigger>
-        <button type="button" className={`${toolButton} max-sm:px-1.5`}>
+        <button type="button" className={`${toolbarButton} max-sm:px-1.5`}>
           <LayoutIcon layout={value} />
           <span>
             布局
