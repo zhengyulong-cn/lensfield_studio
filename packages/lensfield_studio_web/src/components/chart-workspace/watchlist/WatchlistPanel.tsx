@@ -82,10 +82,7 @@ export default function WatchlistPanel({
   }
 
   return (
-    <aside
-      aria-label="合约列表"
-      className="absolute inset-y-0 right-11 z-10 flex min-h-0 w-[min(18rem,calc(100%-2.75rem))] flex-col border-l border-slate-200 bg-white shadow-lg shadow-slate-900/5 md:static md:w-72 md:shrink-0 md:shadow-none"
-    >
+    <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-slate-200 px-2">
         <div className="flex min-w-0 flex-1 items-center gap-1">
           <Select.Root
@@ -207,7 +204,7 @@ export default function WatchlistPanel({
           )}
         </div>
       </DragDropProvider>
-    </aside>
+    </div>
   )
 }
 

@@ -6,6 +6,8 @@ import {
   concludeOpportunity,
   matchesOpportunityFilter,
   operationDirection,
+  segmentTrendLabel,
+  trendSegmentLabel,
 } from '../src/components/chart-workspace/scanner/opportunity-conclusion.ts'
 import { selectCandleHistory } from '../src/components/chart-workspace/scanner/candle-history.ts'
 
@@ -91,6 +93,33 @@ test('30F resistance and directional structures take priority over EMA', () => {
   assert.equal(
     operationDirection({ ...analysis(1, 1, '红柱减弱'), status: 'insufficient', structure: null }),
     'bearish',
+  )
+})
+
+test('segment type reflects the relationship to the current structure direction', () => {
+  assert.equal(trendSegmentLabel('bullish', 'up'), '多头趋势推动段')
+  assert.equal(trendSegmentLabel('bullish', 'down'), '多头趋势回调段')
+  assert.equal(trendSegmentLabel('bearish', 'down'), '空头趋势推动段')
+  assert.equal(trendSegmentLabel('bearish', 'up'), '空头趋势回调段')
+})
+
+test('segment trend labels distinguish resistance structures from ordinary structures', () => {
+  const base = { status: 'ready', macd: '数据不足', ema20: 100, ema120: 100 }
+  assert.equal(
+    segmentTrendLabel({ ...base, structure: { kind: 1, pattern: 1, index: 0, price: 1 } }),
+    '空头',
+  )
+  assert.equal(
+    segmentTrendLabel({ ...base, structure: { kind: -1, pattern: 1, index: 0, price: 1 } }),
+    '多头',
+  )
+  assert.equal(
+    segmentTrendLabel({ ...base, structure: { kind: 1, pattern: 7, index: 0, price: 1 } }),
+    '多头潜在反转',
+  )
+  assert.equal(
+    segmentTrendLabel({ ...base, structure: { kind: -1, pattern: 7, index: 0, price: 1 } }),
+    '空头潜在反转',
   )
 })
 

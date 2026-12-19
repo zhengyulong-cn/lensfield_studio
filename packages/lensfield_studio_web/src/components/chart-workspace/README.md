@@ -35,6 +35,8 @@ chart-workspace/
 | `watchlists`                                                                    | 自选列表、错误信息、变更操作和报价订阅                            |
 | `opportunityFeed`                                                               | 按合约与周期订阅历史、实时 K 线，返回清理函数，供前端机会扫描使用 |
 
+自选侧栏按 2:1 分为列表和所选合约信号。信号区订阅当前合约的 30 分钟和 5 分钟行情，随行情及选中合约更新。每个周期的趋势方向复用机会扫描规则，优先采用线段结构，未识别到结构时比较 EMA20 和 EMA120。30 分钟线段方向与趋势方向一致时显示推动段，否则显示回调段。30 分钟包含和影线展示最近三根已收盘信号及其成交量状态。信号区内容超出高度时在区域内滚动。
+
 `contracts.items` 的每一项为 `{ symbol, name }`，其中 `symbol` 是调用方定义的稳定标识，必须与 `symbol` 属性及自选列表中的标识一致。当前后端适配器使用 `[交易所, 合约代码]` 的 JSON 字符串作为标识；其他调用方也可以使用普通字符串。
 
 `markets[period].history` 和 `markets[period].live.candle` 使用 `KlineChartData`，即 Lightweight Charts 的 `CandlestickData<Time>` 加两个可选的非负数字字段 `volume`（成交量）和 `hold`（持仓量）。实时 K 线与历史最后一根时间相同时会替换该根。若指定 `bucketStart`，会移除该周期内已被实时 K 线覆盖的历史记录。`bucketStart` 为 Unix 秒，不能确定时传 `null`。

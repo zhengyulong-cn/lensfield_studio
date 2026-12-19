@@ -1,6 +1,9 @@
 import type { AdxState } from '../chart/indicators/adx.ts'
 import type { CandleHistoryItem } from './candle-history.ts'
-import type { StructureSignal } from '../chart/indicators/segment/structure.ts'
+import {
+  isResistanceStructure,
+  type StructureSignal,
+} from '../chart/indicators/segment/structure.ts'
 
 export type MacdState =
   | '红柱增强'
@@ -29,6 +32,33 @@ export function operationDirection(analysis: ConclusionAnalysis): Direction | nu
   if (!Number.isFinite(analysis.ema20) || !Number.isFinite(analysis.ema120)) return null
   return analysis.ema20! >= analysis.ema120! ? 'bullish' : 'bearish'
 }
+
+export function trendSegmentLabel(direction: Direction, segment: 'up' | 'down'): string {
+  const trend = direction === 'bullish' ? '多头' : '空头'
+  const aligned = (direction === 'bullish') === (segment === 'up')
+  return trend + (aligned ? '趋势推动段' : '趋势回调段')
+}
+
+export function trendDirection(analysis: ConclusionAnalysis): Direction | null {
+  const structure = analysis.structure
+  if (structure) {
+    if (isResistanceStructure(structure)) return structure.kind === -1 ? 'bearish' : 'bullish'
+    return structure.kind === -1 ? 'bullish' : 'bearish'
+  }
+  return operationDirection(analysis)
+}
+
+/** Describe the trend represented by the latest segment structure. */
+export function trendDirectionLabel(analysis: ConclusionAnalysis): string | null {
+  const structure = analysis.structure
+  const direction = trendDirection(analysis)
+  if (!direction) return null
+  if (structure && isResistanceStructure(structure))
+    return direction === 'bullish' ? '多头潜在反转' : '空头潜在反转'
+  return direction === 'bullish' ? '多头' : '空头'
+}
+
+export const segmentTrendLabel = trendDirectionLabel
 
 /** Evaluate the 30-minute direction and completed candle conditions. */
 export function assessThirtyMinute(analysis: ConclusionAnalysis): ThirtyMinuteResult {

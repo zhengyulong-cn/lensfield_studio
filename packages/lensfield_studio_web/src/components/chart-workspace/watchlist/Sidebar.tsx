@@ -1,6 +1,7 @@
 import { BellIcon, StarFilledIcon, StarIcon, TargetIcon, ReaderIcon } from '@radix-ui/react-icons'
 import { interactive } from '../controls'
 import WatchlistPanel from './WatchlistPanel'
+import WatchlistSignals from './WatchlistSignals'
 import type { WatchlistPanelProps } from './WatchlistPanel'
 import { useState, type ReactNode } from 'react'
 import OpportunityPanel from '../scanner/OpportunityPanel'
@@ -34,7 +35,30 @@ export default function Sidebar({
   }
   return (
     <>
-      {open && <WatchlistPanel {...watchlistProps} onClose={close} />}
+      {open && (
+        <aside
+          aria-label="合约列表"
+          className="absolute inset-y-0 right-11 z-10 grid min-h-0 w-[min(18rem,calc(100%-2.75rem))] grid-rows-[minmax(0,2fr)_minmax(0,1fr)] border-l border-slate-200 bg-white shadow-lg shadow-slate-900/5 md:static md:w-72 md:shrink-0 md:shadow-none"
+        >
+          <WatchlistPanel {...watchlistProps} onClose={close} />
+          <section
+            aria-label="所选合约信号"
+            className="min-h-0 overflow-y-auto overscroll-contain border-t border-slate-200 [scrollbar-width:thin]"
+          >
+            {watchlistProps.symbol ? (
+              <WatchlistSignals
+                key={watchlistProps.symbol}
+                symbol={watchlistProps.symbol}
+                feed={opportunityFeed}
+              />
+            ) : (
+              <p className="grid h-full place-items-center text-xs text-slate-500">
+                选择合约查看信号
+              </p>
+            )}
+          </section>
+        </aside>
+      )}
       {panel === 'review' && renderReview?.(close)}
       {panel === 'positions' && renderPositions?.(close)}
       {scannerMounted && (
