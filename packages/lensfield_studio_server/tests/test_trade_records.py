@@ -46,7 +46,9 @@ class JournalTests(unittest.TestCase):
         for routes in (account_routes, record_routes, upload_routes):
             app.include_router(routes.router)
         session = Mock()
+        session.bind = None
         session.execute = AsyncMock(side_effect=self.db.execute)
+        session.scalar = AsyncMock(side_effect=self.db.scalar)
         session.commit = AsyncMock(side_effect=self.db.commit)
         session.rollback = AsyncMock(side_effect=self.db.rollback)
         app.dependency_overrides[get_mysql_session] = lambda: session
@@ -74,7 +76,7 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(result.status_code, 201)
         self.assertEqual(result.json(), {
             "id": 1, "name": "主账户", "account": "0001",
-            "capital": None, "volatility_ratio": None,
+            "capital": None, "volatility_ratio": None, "is_default": True,
         })
         self.assertNotIn("password", self.client.get("/accounts").text)
         self.assertNotIn("password", self.client.get("/accounts/1").text)
@@ -113,6 +115,36 @@ class JournalTests(unittest.TestCase):
                 result = self.client.put("/accounts/1", json={**update, **invalid})
                 self.assertEqual(result.status_code, 422, result.text)
         self.assertEqual(self.client.get("/accounts/1").json(), changed)
+
+    def test_default_account_lifecycle(self):
+        self.assertEqual(self.client.get("/accounts").json(), [])
+        first = self.client.post("/accounts", json=self.account)
+        second = self.client.post("/accounts", json={**self.account, "account": "0002"})
+        third = self.client.post("/accounts", json={**self.account, "account": "0003"})
+        self.assertTrue(first.json()["is_default"])
+        self.assertFalse(second.json()["is_default"])
+        self.assertFalse(third.json()["is_default"])
+        self.assertEqual(self.client.put("/accounts/999/default").status_code, 404)
+        self.assertTrue(self.client.put("/accounts/2/default").json()["is_default"])
+        rows = self.client.get("/accounts").json()
+        self.assertEqual([row["id"] for row in rows if row["is_default"]], [2])
+        self.assertTrue(self.client.put("/accounts/2/default").json()["is_default"])
+        self.assertEqual(self.client.delete("/accounts/2").status_code, 204)
+        self.assertEqual([row["id"] for row in self.client.get("/accounts").json() if row["is_default"]], [1])
+        self.assertEqual(self.client.delete("/accounts/1").status_code, 204)
+        self.assertEqual([row["id"] for row in self.client.get("/accounts").json() if row["is_default"]], [3])
+        self.assertEqual(self.client.delete("/accounts/3").status_code, 204)
+        self.assertEqual(self.client.get("/accounts").json(), [])
+        replacement = self.client.post("/accounts", json={**self.account, "account": "0004"})
+        self.assertTrue(replacement.json()["is_default"])
+
+    def test_default_account_delete_failure_preserves_default(self):
+        self.client.post("/accounts", json=self.account)
+        self.client.post("/accounts", json={**self.account, "account": "0002"})
+        self.assertEqual(self.client.post(self.path, json=self.trade).status_code, 201)
+        self.assertEqual(self.client.delete("/accounts/1").status_code, 409)
+        self.assertEqual([row["id"] for row in self.client.get("/accounts").json() if row["is_default"]], [1])
+        self.assertEqual(self.client.delete("/accounts/999").status_code, 404)
 
     def test_opening_lots_uses_latest_close_and_rounded_lots_across_watchlists(self):
         self.client.post("/accounts", json={**self.account, "capital": 1250, "volatility_ratio": 0.5})

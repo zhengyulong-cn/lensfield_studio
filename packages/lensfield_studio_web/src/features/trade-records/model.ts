@@ -6,6 +6,15 @@ export type Account = {
   account: string
   capital: number | null
   volatility_ratio: number | null
+  is_default: boolean
+}
+
+export function selectedAccount(accounts: Account[], selected?: number): Account | undefined {
+  return (
+    accounts.find((account) => account.id === selected) ??
+    accounts.find((account) => account.is_default) ??
+    accounts[0]
+  )
 }
 export type Direction = 'long' | 'short'
 export type TradeInput = {

@@ -1,7 +1,23 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { tradeFromForm, filterTrades, displayNumber } from '../src/features/trade-records/model.ts'
+import {
+  tradeFromForm,
+  filterTrades,
+  displayNumber,
+  selectedAccount,
+} from '../src/features/trade-records/model.ts'
 import { clipboardImages, uploadImages, validateImages } from '../src/apis/uploads.ts'
+
+test('优先显示选中的账户，未选中时显示默认账户', () => {
+  const accounts = [
+    { id: 1, is_default: false },
+    { id: 2, is_default: true },
+  ]
+  assert.equal(selectedAccount(accounts)?.id, 2)
+  assert.equal(selectedAccount(accounts, 1)?.id, 1)
+  assert.equal(selectedAccount(accounts, 99)?.id, 2)
+  assert.equal(selectedAccount([]), undefined)
+})
 
 function form(extra = {}) {
   const data = new FormData()

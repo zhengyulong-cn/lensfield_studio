@@ -1,7 +1,7 @@
 """Trading accounts and trade journal tables. Times are local to Asia/Shanghai."""
 
 from sqlalchemy import (
-    JSON, Column, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric,
+    JSON, Boolean, Column, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric,
     String, Table, Text,
 )
 
@@ -15,6 +15,7 @@ trade_accounts = Table(
     Column("password_encrypted", LargeBinary, nullable=False),
     Column("capital", Numeric(20, 2)),
     Column("volatility_ratio", Numeric(10, 2)),
+    Column("is_default", Boolean, nullable=False, server_default="0"),
 )
 
 trade_records = Table(

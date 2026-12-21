@@ -1,6 +1,6 @@
 import { useState, type ComponentType } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, DropdownMenu, Select, Spinner } from '@radix-ui/themes'
+import { Badge, Button, DropdownMenu, Select, Spinner } from '@radix-ui/themes'
 import {
   ChevronDownIcon,
   GearIcon,
@@ -8,6 +8,7 @@ import {
   Pencil1Icon,
   PersonIcon,
   PlusIcon,
+  StarIcon,
   TrashIcon,
 } from '@radix-ui/react-icons'
 import ConfirmDialog from '../../components/ConfirmDialog'
@@ -15,7 +16,7 @@ import { request } from '../../apis/request'
 import AccountDialog from './AccountDialog'
 import { press } from './FormDialog'
 import { accountsQuery, tradesQuery } from './api'
-import type { Account } from './model'
+import { selectedAccount, type Account } from './model'
 
 export function ErrorNotice({ error, retry }: { error: Error; retry?: () => void }) {
   return (
@@ -58,7 +59,7 @@ export default function AccountWorkspace({
   const [editor, setEditor] = useState<Account | 'create' | null>(null)
   const [deleting, setDeleting] = useState<Account | null>(null)
   const accounts = query.data ?? []
-  const account = accounts.find((item) => item.id === selected) ?? accounts[0]
+  const account = selectedAccount(accounts, selected)
   const remove = useMutation({
     mutationFn: (id: number) => request<void>(`/accounts/${id}`, { method: 'DELETE' }),
     onSuccess: async (_, id) => {
@@ -66,8 +67,15 @@ export default function AccountWorkspace({
       client.removeQueries({ queryKey: tradesQuery(id).queryKey })
     },
   })
+  const setDefault = useMutation({
+    mutationFn: (id: number) => request<Account>(`/accounts/${id}/default`, { method: 'PUT' }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: accountsQuery.queryKey })
+    },
+  })
   const createAccount = () => {
     remove.reset()
+    setDefault.reset()
     setEditor('create')
   }
   return (
@@ -84,6 +92,7 @@ export default function AccountWorkspace({
                 onValueChange={(value) => {
                   setSelected(Number(value))
                   remove.reset()
+                  setDefault.reset()
                 }}
               >
                 <Select.Trigger
@@ -95,11 +104,17 @@ export default function AccountWorkspace({
                     <Select.Item key={item.id} value={String(item.id)}>
                       <span className="block truncate" title={`${item.name} · ${item.account}`}>
                         {item.name} · {item.account}
+                        {item.is_default ? ' · 默认' : ''}
                       </span>
                     </Select.Item>
                   ))}
                 </Select.Content>
               </Select.Root>
+              {account.is_default && (
+                <Badge color="teal" variant="soft">
+                  默认账户
+                </Badge>
+              )}
               <span className="text-xs text-slate-500">
                 账户资金{' '}
                 <strong className="font-medium text-slate-800 tabular-nums">
@@ -117,7 +132,7 @@ export default function AccountWorkspace({
                     color="gray"
                     variant="ghost"
                     className={`mx-0! ${press}`}
-                    disabled={remove.isPending}
+                    disabled={remove.isPending || setDefault.isPending}
                   >
                     <GearIcon />
                     账户管理
@@ -138,6 +153,16 @@ export default function AccountWorkspace({
                     <Pencil1Icon />
                     编辑当前账户
                   </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    disabled={account.is_default}
+                    onSelect={() => {
+                      remove.reset()
+                      setDefault.mutate(account.id)
+                    }}
+                  >
+                    <StarIcon />
+                    {account.is_default ? '当前为默认账户' : '设为默认账户'}
+                  </DropdownMenu.Item>
                   <DropdownMenu.Separator />
                   <DropdownMenu.Item color="red" onSelect={() => setDeleting(account)}>
                     <TrashIcon />
@@ -150,6 +175,7 @@ export default function AccountWorkspace({
         )}
       </header>
       {remove.error && <ErrorNotice error={remove.error} />}
+      {setDefault.error && <ErrorNotice error={setDefault.error} />}
       {query.isPending ? (
         <Loading />
       ) : query.error ? (

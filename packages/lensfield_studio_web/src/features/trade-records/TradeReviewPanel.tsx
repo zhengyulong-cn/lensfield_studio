@@ -7,7 +7,7 @@ import type { ContractData } from '../../components/chart-workspace/types'
 import { request } from '../../apis/request'
 import type { KlineStats } from '../data-management/contracts'
 import { accountsQuery, tradesQuery } from './api'
-import { displayNumber, displayTime, type Trade } from './model'
+import { displayNumber, displayTime, selectedAccount, type Trade } from './model'
 import { reviewSymbols, sortForReview } from './review'
 
 type Props = {
@@ -54,7 +54,7 @@ export default function TradeReviewPanel({
 }: Props) {
   const [accountId, setAccountId] = useState(selected?.account_id)
   const accounts = useQuery(accountsQuery)
-  const account = accounts.data?.find((item) => item.id === accountId) ?? accounts.data?.[0]
+  const account = selectedAccount(accounts.data ?? [], accountId)
   const records = useQuery({ ...tradesQuery(account?.id ?? 0), enabled: !!account })
   const stored = useQuery({
     queryKey: ['market-data', 'contracts'],
@@ -95,6 +95,7 @@ export default function TradeReviewPanel({
                 <Select.Item key={item.id} value={String(item.id)}>
                   <span className="block max-w-60 truncate">
                     {item.name} · {item.account}
+                    {item.is_default ? ' · 默认' : ''}
                   </span>
                 </Select.Item>
               ))}

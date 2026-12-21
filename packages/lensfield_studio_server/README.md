@@ -5,6 +5,7 @@
 服务启动时自动创建缺失的表。交易账户存储在 `trade_accounts` 中，交易记录通过 `trade_records.account_id` 关联 `trade_accounts.id`。接口使用工作台的登录鉴权，部署配置见 `docs/单用户登录功能设计.md`。
 
 - `/api/v1/accounts` 管理交易账户。交易账号唯一，已有交易记录的账户不能直接删除。密码使用 Fernet 加密，接口不回传密码。编辑时省略 `password` 可保留原密码。
+- 交易账户的 `is_default` 标记默认账户。首个账户自动成为默认账户，调用 `PUT /api/v1/accounts/{id}/default` 切换，删除默认账户后按 ID 选择剩余的第一个账户。已有数据库请在服务目录执行 `uv run python -m app.migrate_default_trade_account`，为现有账户添加字段并将 ID 最小的账户设为默认账户。迁移可重复执行，已有默认账户会保留。新建数据库无需迁移。
 - 交易账户支持可选的账户资金 `capital` 和单品种波动比例 `volatility_ratio`，均为大于零、最多两位小数的数值。比例以百分数填写，例如 1 表示单品种波动 1% 对应账户资金波动 1%。已有数据库运行 `uv run python -m app.migrate_trade_account_settings` 添加这两列，已有记录默认留空；新建表无需运行。
 - 默认在首次保存密码时生成服务目录下的 `.account.key`。也可在首次使用前将 `ACCOUNT_ENCRYPTION_KEY` 配置为有效的 Fernet 密钥。请将密钥与数据库分开保管并备份，迁移时沿用同一密钥。丢失或更换密钥会导致原密码无法解密。
 - `/api/v1/accounts/{account_id}/trade-records` 管理该账户的交易记录。时间按北京时间存储，未平仓时平仓时间和价格均留空。手数为正整数，开平仓价格、手续费和操作盈亏使用 JSON 数字，最多两位小数。手续费和操作盈亏按整笔交易填写，系统不会自动扣减手续费。
