@@ -20,6 +20,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { request, saveJson } from '../apis/request'
 import AccountWorkspace, { ErrorNotice, Loading } from '../features/trade-records/AccountWorkspace'
 import TradeDialog from '../features/trade-records/TradeDialog'
+import BatchTradeDialog from '../features/trade-records/BatchTradeDialog'
 import TradeTable from '../features/trade-records/TradeTable'
 import { press } from '../features/trade-records/FormDialog'
 import { tradePath, tradesQuery } from '../features/trade-records/api'
@@ -34,6 +35,8 @@ function Records({ account }: { account: Account }) {
   const [term, setTerm] = useState('')
   const [direction, setDirection] = useState('all')
   const [editor, setEditor] = useState<Trade | 'create' | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importResult, setImportResult] = useState('')
   const [deleting, setDeleting] = useState<Trade | null>(null)
   const [selected, setSelected] = useState<Set<number>>(() => new Set())
   const [batchOpen, setBatchOpen] = useState(false)
@@ -184,6 +187,18 @@ function Records({ account }: { account: Account }) {
             批量盈亏校准
           </Button>
         </div>
+        <Button
+          className={press}
+          disabled={busy}
+          color="teal"
+          onClick={() => {
+            setImportResult('')
+            setImportOpen(true)
+          }}
+        >
+          <PlusIcon />
+          批量新增记录
+        </Button>
         <Button className={press} disabled={busy} color="teal" onClick={() => setEditor('create')}>
           <PlusIcon />
           新增记录
@@ -191,6 +206,23 @@ function Records({ account }: { account: Account }) {
       </div>
       {remove.error && <ErrorNotice error={remove.error} />}
       {batchError && <ErrorNotice error={new Error(batchError)} />}
+      {importResult && (
+        <div
+          role="status"
+          className="flex items-center gap-3 border-b border-slate-200 bg-teal-50 px-4 py-2 text-sm text-teal-800"
+        >
+          <span className="flex-1">{importResult}</span>
+          <IconButton
+            aria-label="关闭导入结果"
+            size="1"
+            color="teal"
+            variant="ghost"
+            onClick={() => setImportResult('')}
+          >
+            <Cross2Icon />
+          </IconButton>
+        </div>
+      )}
       {calibrationResult && (
         <div
           role="status"
@@ -266,6 +298,15 @@ function Records({ account }: { account: Account }) {
           account={account}
           trade={editor === 'create' ? undefined : editor}
           onClose={() => setEditor(null)}
+        />
+      )}
+      {importOpen && (
+        <BatchTradeDialog
+          account={account}
+          onClose={(created) => {
+            setImportOpen(false)
+            if (created) setImportResult(`已新增 ${created} 条交易记录。`)
+          }}
         />
       )}
       <ConfirmDialog

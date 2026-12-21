@@ -229,6 +229,20 @@ class JournalTests(unittest.TestCase):
                 self.assertEqual(result.status_code, 422, result.text)
         self.assertEqual(self.client.get(self.path).json(), [])
 
+    def test_batch_create_is_account_scoped_and_validates_before_writing(self):
+        self.client.post("/accounts", json=self.account)
+        batch = self.path + "/batch"
+        valid = {**self.trade, "contract": "DCE.jm2705"}
+        result = self.client.post(batch, json={"records": [valid, {**valid, "lots": 0}]})
+        self.assertEqual(result.status_code, 422, result.text)
+        self.assertEqual(self.client.get(self.path).json(), [])
+        result = self.client.post(batch, json={"records": [valid, {**valid, "direction": "short"}]})
+        self.assertEqual(result.status_code, 201, result.text)
+        self.assertEqual(result.json(), {"created": 2})
+        self.assertEqual(len(self.client.get(self.path).json()), 2)
+        self.assertEqual(self.client.post("/accounts/999/trade-records/batch", json={"records": [valid]}).status_code, 404)
+        self.assertEqual(self.client.post(batch, json={"records": []}).status_code, 422)
+
     def test_public_upload_prefix_and_download(self):
         self.assertNotIn("uploads", inspect(self.db).get_table_names())
         self.assertEqual(self.client.post("/uploads", files=[image()]).status_code, 422)

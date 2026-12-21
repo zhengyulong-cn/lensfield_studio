@@ -94,6 +94,10 @@ class ProfitCalibration(BaseModel):
         return value
 
 
+class BatchTrades(BaseModel):
+    records: list[TradeInput] = Field(min_length=1, max_length=1000)
+
+
 async def require_account(session: AsyncSession, account_id: int, *, lock=False):
     query = select(trade_accounts.c.id).where(trade_accounts.c.id == account_id)
     if lock:
@@ -178,6 +182,18 @@ async def calibrate_profit(account_id: int, body: ProfitCalibration, session: Se
         updated.append(record_id)
     await session.commit()
     return {"updated": updated, "skipped": skipped}
+
+
+@router.post("/batch", status_code=201)
+async def create_records(account_id: int, body: BatchTrades, session: Session):
+    await require_account(session, account_id, lock=True)
+    for record in body.records:
+        await validate_files(record.screenshots)
+    await session.execute(insert(trade_records), [
+        {"account_id": account_id, **record.model_dump()} for record in body.records
+    ])
+    await session.commit()
+    return {"created": len(body.records)}
 
 
 @router.get("/{record_id}", response_model=Trade)
