@@ -234,6 +234,7 @@ function ChartPaneContent({
             levels={levels}
             data={visibleCandles}
             review={market.review}
+            otherReviews={market.otherReviews}
             enabledIndicators={enabledIndicators}
             crosshairSync={crosshairSync}
             onCrosshairTime={setCrosshairTime}

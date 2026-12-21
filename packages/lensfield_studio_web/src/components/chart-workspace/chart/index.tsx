@@ -11,7 +11,7 @@ import { updateIndicators } from './indicators/chart'
 import type { IndicatorHandles } from './indicators/chart'
 import DevelopingStructureStatus from './indicators/segment/DevelopingStructureStatus'
 import { createCrosshairSync, type CrosshairSync } from '../layout/crosshair-sync'
-import { attachTradeReview } from '../review/overlay'
+import { attachTradeReviews, focusTradeReview } from '../review/overlay'
 import type { TradeReview } from '../review/review'
 
 export type KlineChartData = CandlestickData<Time> & { volume?: number; hold?: number }
@@ -21,6 +21,7 @@ type KlineChartProps = {
   levels?: PriceLevel[]
   data: KlineChartData[]
   review?: TradeReview
+  otherReviews?: TradeReview[]
   className?: string
   enabledIndicators?: string[]
   selectingReplay?: boolean
@@ -34,6 +35,7 @@ type KlineChartProps = {
 }
 
 const noIndicators: string[] = []
+const noReviews: TradeReview[] = []
 
 const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
@@ -55,6 +57,7 @@ export default function KlineChart({
   levels,
   data,
   review,
+  otherReviews = noReviews,
   className = '',
   enabledIndicators = noIndicators,
   selectingReplay = false,
@@ -243,11 +246,18 @@ export default function KlineChart({
     const chart = chartRef.current
     const series = seriesRef.current
     if (!chart || !series || !review) return
-    const dispose = attachTradeReview(chart, series, review, data.length)
+    focusTradeReview(chart, series, review, data.length)
+  }, [review, data.length])
+
+  useEffect(() => {
+    const chart = chartRef.current
+    const series = seriesRef.current
+    if (!chart || !series || !review) return
+    const dispose = attachTradeReviews(chart, series, review, otherReviews)
     return () => {
       dispose?.(chartRef.current === chart)
     }
-  }, [review, data.length])
+  }, [review, otherReviews])
 
   return (
     <div className={`relative size-full ${className}`}>

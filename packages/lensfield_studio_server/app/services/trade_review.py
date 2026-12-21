@@ -11,6 +11,7 @@ from app.services.kline_aggregation import aggregate_by_count
 
 class ReviewWindow(BaseModel):
     candles: list[KlineData]
+    base_times: list[datetime]
     open_bar: datetime | None
     close_bar: datetime | None
 
@@ -28,4 +29,5 @@ def review_window(rows: list[KlineData], factor: int, opened: datetime, closed: 
         bucket = bisect_left(candles, rows[index].date_time, key=lambda row: row.date_time)
         return candles[bucket].date_time
 
-    return ReviewWindow(candles=candles, open_bar=locate(opened), close_bar=locate(closed))
+    return ReviewWindow(candles=candles, base_times=[row.date_time for row in rows],
+                        open_bar=locate(opened), close_bar=locate(closed))

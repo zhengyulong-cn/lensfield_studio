@@ -16,6 +16,7 @@ export type LiveCandle = { candle: KlineChartData; bucketStart: number | null }
 export type ChartMarketData = {
   history: KlineChartData[]
   review?: TradeReview
+  otherReviews?: TradeReview[]
   live: LiveCandle | null
   status: string
   price: number | null

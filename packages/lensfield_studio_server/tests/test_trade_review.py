@@ -61,5 +61,14 @@ class ReviewTests(unittest.TestCase):
         thirty = fetch(1800)
         self.assertEqual(thirty["open_bar"], "2026-02-11T09:30:00+08:00")
         self.assertEqual(thirty["close_bar"], "2026-02-16T10:00:00+08:00")
+        self.assertIn("2026-02-11T09:10:00+08:00", thirty["base_times"])
         self.assertEqual(thirty["candles"][0]["date_time"][11:16], "09:30")
+        expanded = client.get("/futures/klines/review", params={
+            **params, "range_start": "2026-01-05T09:05:00", "range_end": "2026-03-15T10:00:00",
+        })
+        self.assertEqual(expanded.status_code, 200)
+        self.assertIn("2026-01-05T09:05:00+08:00", expanded.json()["base_times"])
+        self.assertIn("2026-03-15T10:00:00+08:00", expanded.json()["base_times"])
+        self.assertEqual(expanded.json()["open_bar"], five["open_bar"])
+        self.assertEqual(expanded.json()["close_bar"], five["close_bar"])
         self.assertEqual(client.get("/futures/klines/review", params={**params,"close_time":"2026-01-01T10:00"}).status_code,422)

@@ -181,6 +181,7 @@ async def get_klines(
 async def get_review_window(
     exchange: str, contract: str, interval_seconds: int,
     open_time: datetime, close_time: datetime | None = None,
+    range_start: datetime | None = None, range_end: datetime | None = None,
     session: AsyncSession = Depends(get_mysql_session),
 ) -> ReviewWindow:
     try:
@@ -198,5 +199,7 @@ async def get_review_window(
     if closed and closed < opened:
         raise HTTPException(422, "平仓时间不能早于开仓时间")
     factor = interval_seconds // 300
-    rows = await get_review_klines(session, exchange, contract, factor, opened, closed)
+    first = min(opened, local(range_start)) if range_start else opened
+    last = max(closed or opened, local(range_end)) if range_end else closed
+    rows = await get_review_klines(session, exchange, contract, factor, first, last)
     return review_window(rows, factor, opened, closed)

@@ -11,6 +11,10 @@ import { useContracts, useWatchlists } from '../features/chart-data/workspaceDat
 import { opportunityFeed } from '../features/chart-data/opportunityFeed'
 import TradeReviewPanel from '../features/trade-records/TradeReviewPanel'
 import type { Trade } from '../features/trade-records/model'
+import { tradesQuery } from '../features/trade-records/api'
+import { reviewSymbols } from '../features/trade-records/review'
+import { request } from '../apis/request'
+import type { KlineStats } from '../features/data-management/contracts'
 import {
   initialLayoutState,
   reduceLayout,
@@ -42,13 +46,50 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
   const [trade, setTrade] = useState<Trade>()
   const exitReview = () => setTrade(undefined)
   const periods = visiblePeriods(layout)
-  const market5 = useChartMarketData(symbol, 300, !!symbol && periods.has(300), trade)
-  const market15 = useChartMarketData(symbol, 900, !!symbol && periods.has(900), trade)
-  const market30 = useChartMarketData(symbol, 1800, !!symbol && periods.has(1800), trade)
-  const market60 = useChartMarketData(symbol, 3600, !!symbol && periods.has(3600), trade)
-  const market180 = useChartMarketData(symbol, 10800, !!symbol && periods.has(10800), trade)
-  const markets = { 300: market5, 900: market15, 1800: market30, 3600: market60, 10800: market180 }
   const contracts = useContracts()
+  const records = useQuery({ ...tradesQuery(trade?.account_id ?? 0), enabled: !!trade })
+  const stored = useQuery({
+    queryKey: ['market-data', 'contracts'],
+    queryFn: ({ signal }) => request<KlineStats[]>('/market-data/contracts', { signal }),
+    enabled: !!trade,
+  })
+  const reviewTrades = useMemo(() => {
+    if (!trade) return undefined
+    const resolve = reviewSymbols(contracts.items, stored.data ?? [])
+    return (records.data ?? []).filter(
+      (record) => resolve(record.contract)?.toLowerCase() === symbol.toLowerCase(),
+    )
+  }, [trade, records.data, contracts.items, stored.data, symbol])
+  const market5 = useChartMarketData(symbol, 300, !!symbol && periods.has(300), trade, reviewTrades)
+  const market15 = useChartMarketData(
+    symbol,
+    900,
+    !!symbol && periods.has(900),
+    trade,
+    reviewTrades,
+  )
+  const market30 = useChartMarketData(
+    symbol,
+    1800,
+    !!symbol && periods.has(1800),
+    trade,
+    reviewTrades,
+  )
+  const market60 = useChartMarketData(
+    symbol,
+    3600,
+    !!symbol && periods.has(3600),
+    trade,
+    reviewTrades,
+  )
+  const market180 = useChartMarketData(
+    symbol,
+    10800,
+    !!symbol && periods.has(10800),
+    trade,
+    reviewTrades,
+  )
+  const markets = { 300: market5, 900: market15, 1800: market30, 3600: market60, 10800: market180 }
   const { data } = useQuery(positionsQuery)
   const positions = useMemo(
     () => data?.filter((p) => !p.closed_at && contractKey(p) === symbol) ?? [],

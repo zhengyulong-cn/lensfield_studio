@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { contractRef } from '../../components/chart-workspace/watchlists'
 import { normalizeKline } from './kline'
 import type { ApiKline } from './kline'
@@ -7,6 +7,7 @@ import { request } from '../../apis/request'
 import { canReconnect } from '../auth/session'
 import type { Trade } from '../trade-records/model'
 import type { TradeReview } from '../../components/chart-workspace/review/review'
+import { mapOtherReviews } from './review-mapping'
 import type {
   ChartMarketData,
   KlineChartData,
@@ -38,13 +39,15 @@ function normalizeHistory(rows: ApiKline[]) {
   return [...byTime.entries()].sort(([a], [b]) => a - b).map(([, candle]) => candle)
 }
 
-type History = Pick<ChartMarketData, 'history' | 'review'>
+type History = Pick<ChartMarketData, 'history' | 'review'> & { baseTimes?: number[] }
 
 async function fetchReview(
   symbol: string,
   interval: number,
   trade: Trade,
   signal: AbortSignal,
+  rangeStart?: string,
+  rangeEnd?: string,
 ): Promise<History> {
   const params = new URLSearchParams({
     ...contractRef(symbol),
@@ -52,10 +55,13 @@ async function fetchReview(
     open_time: trade.open_time,
   })
   if (trade.close_time) params.set('close_time', trade.close_time)
+  if (rangeStart) params.set('range_start', rangeStart)
+  if (rangeEnd) params.set('range_end', rangeEnd)
   const window = await request<{
     candles: ApiKline[]
     open_bar: string | null
     close_bar: string | null
+    base_times: string[]
   }>(`/futures/klines/review?${params}`, { signal })
   const history = normalizeHistory(window.candles)
   function fill(time: string | null, price: number | null) {
@@ -71,7 +77,7 @@ async function fetchReview(
     close: fill(window.close_bar, trade.close_price),
     closed: trade.close_time !== null,
   }
-  return { history, review }
+  return { history, review, baseTimes: window.base_times.map((time) => Date.parse(time) / 1000) }
 }
 
 type StreamState = { key: string; live: LiveCandle | null; status: string; price: number | null }
@@ -80,6 +86,7 @@ export function useChartMarketData(
   interval: number,
   enabled = true,
   trade?: Trade,
+  reviewTrades?: Trade[],
 ): ChartMarketData {
   const streaming = enabled && !trade
   const [activation, setActivation] = useState({ streaming, version: 0 })
@@ -92,6 +99,11 @@ export function useChartMarketData(
     status: '连接中',
     price: null,
   })
+  const times = reviewTrades
+    ?.flatMap((item) => [item.open_time, item.close_time ?? item.open_time])
+    .sort()
+  const rangeStart = times?.[0]
+  const rangeEnd = times?.at(-1)
   const query = useQuery<History>({
     queryKey: trade
       ? [
@@ -104,14 +116,23 @@ export function useChartMarketData(
           trade.close_time,
           trade.open_price,
           trade.close_price,
+          rangeStart,
+          rangeEnd,
         ]
       : ['klines', symbol, interval, 1000],
     queryFn: async ({ signal }) =>
       trade
-        ? fetchReview(symbol, interval, trade, signal)
+        ? fetchReview(symbol, interval, trade, signal, rangeStart, rangeEnd)
         : { history: await fetchKlines(symbol, interval, signal) },
     enabled,
   })
+  const otherReviews = useMemo(
+    () =>
+      trade && query.data?.baseTimes && reviewTrades
+        ? mapOtherReviews(reviewTrades, trade.id, query.data.history, query.data.baseTimes)
+        : undefined,
+    [trade, query.data, reviewTrades],
+  )
   const hasData = Boolean(query.data?.history.length)
   const refetch = query.refetch
   useEffect(() => {
@@ -188,6 +209,7 @@ export function useChartMarketData(
   return {
     history: query.data?.history ?? [],
     review: query.data?.review,
+    otherReviews,
     live: current.live,
     status: current.status,
     price: current.price,
