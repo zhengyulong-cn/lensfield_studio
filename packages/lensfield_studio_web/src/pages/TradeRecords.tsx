@@ -1,8 +1,16 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, AlertDialog, IconButton, SegmentedControl, TextField } from '@radix-ui/themes'
+import {
+  Button,
+  AlertDialog,
+  IconButton,
+  SegmentedControl,
+  Tabs,
+  TextField,
+} from '@radix-ui/themes'
 import {
   Cross2Icon,
+  BarChartIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   ReaderIcon,
@@ -17,6 +25,8 @@ import { press } from '../features/trade-records/FormDialog'
 import { tradePath, tradesQuery } from '../features/trade-records/api'
 import { filterTrades, type Account, type Trade } from '../features/trade-records/model'
 import { deleteTrades } from '../features/trade-records/batch-delete'
+
+const TradeAnalysis = lazy(() => import('../features/trade-records/analysis/TradeAnalysis'))
 
 function Records({ account }: { account: Account }) {
   const client = useQueryClient()
@@ -332,6 +342,47 @@ function Records({ account }: { account: Account }) {
   )
 }
 
+function AccountViews({ account }: { account: Account }) {
+  return (
+    <>
+      <Tabs.Content
+        value="records"
+        forceMount
+        className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden!"
+      >
+        <Records account={account} />
+      </Tabs.Content>
+      <Tabs.Content
+        value="analysis"
+        className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden!"
+      >
+        <Suspense fallback={<Loading />}>
+          <TradeAnalysis account={account} />
+        </Suspense>
+      </Tabs.Content>
+    </>
+  )
+}
+
 export default function TradeRecords() {
-  return <AccountWorkspace title="交易记录" content={Records} />
+  return (
+    <Tabs.Root defaultValue="records">
+      <AccountWorkspace
+        title="交易记录"
+        content={AccountViews}
+        headerActions={
+          <Tabs.List aria-label="交易记录视图" color="teal" className="ml-auto">
+            <Tabs.Trigger value="records" className="cursor-pointer!">
+              <ReaderIcon className="mr-1.5" />
+              交易记录
+            </Tabs.Trigger>
+            <Tabs.Trigger value="analysis" className="cursor-pointer!">
+              <BarChartIcon className="mr-1.5" />
+              记录分析
+            </Tabs.Trigger>
+          </Tabs.List>
+        }
+      />
+    </Tabs.Root>
+  )
 }

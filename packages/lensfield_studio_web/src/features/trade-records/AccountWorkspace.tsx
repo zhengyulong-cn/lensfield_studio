@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from 'react'
+import { useState, type ComponentType, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Badge, Button, DropdownMenu, Select, Spinner } from '@radix-ui/themes'
 import {
@@ -49,9 +49,11 @@ export function Loading() {
 export default function AccountWorkspace({
   title,
   content: Content,
+  headerActions,
 }: {
   title: string
   content: ComponentType<{ account: Account }>
+  headerActions?: ReactNode
 }) {
   const client = useQueryClient()
   const query = useQuery(accountsQuery)
@@ -173,6 +175,7 @@ export default function AccountWorkspace({
             </div>
           </>
         )}
+        {account && headerActions}
       </header>
       {remove.error && <ErrorNotice error={remove.error} />}
       {setDefault.error && <ErrorNotice error={setDefault.error} />}
