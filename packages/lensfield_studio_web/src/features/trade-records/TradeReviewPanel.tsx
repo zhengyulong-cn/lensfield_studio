@@ -166,6 +166,24 @@ export default function TradeReviewPanel({
                   </span>
                   <Execution label="开" time={trade.open_time} price={trade.open_price} />
                   <Execution label="平" time={trade.close_time} price={trade.close_price} />
+                  {selected?.id === trade.id && (
+                    <span className="block space-y-2 border-t border-teal-200/70 pt-2">
+                      {(
+                        [
+                          ['开仓缘由', trade.open_reason],
+                          ['平仓缘由', trade.close_reason],
+                          ['操作反思', trade.reflection],
+                        ] as const
+                      ).map(([label, value]) => (
+                        <span key={label} className="block text-xs leading-5">
+                          <span className="block font-medium text-slate-500">{label}</span>
+                          <span className="block whitespace-pre-wrap wrap-anywhere text-slate-700">
+                            {value?.trim() ? value : '—'}
+                          </span>
+                        </span>
+                      ))}
+                    </span>
+                  )}
                   {!symbol && (
                     <span className="block text-xs text-amber-800">
                       {stored.isPending || contracts.pending
