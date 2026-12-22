@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Select, Spinner } from '@radix-ui/themes'
-import { Cross2Icon, ReaderIcon } from '@radix-ui/react-icons'
+import { Cross2Icon, Pencil1Icon, ReaderIcon, ReloadIcon } from '@radix-ui/react-icons'
 import { IconAction, interactive } from '../../components/chart-workspace/controls'
 import type { ContractData } from '../../components/chart-workspace/types'
 import { request } from '../../apis/request'
@@ -9,6 +9,7 @@ import type { KlineStats } from '../data-management/contracts'
 import { accountsQuery, tradesQuery } from './api'
 import { displayNumber, displayTime, selectedAccount, type Trade } from './model'
 import { reviewSymbols, sortForReview } from './review'
+import TradeDialog from './TradeDialog'
 
 type Props = {
   contracts: ContractData
@@ -53,6 +54,7 @@ export default function TradeReviewPanel({
   onClose,
 }: Props) {
   const [accountId, setAccountId] = useState(selected?.account_id)
+  const [editor, setEditor] = useState<Trade | null>(null)
   const accounts = useQuery(accountsQuery)
   const account = selectedAccount(accounts.data ?? [], accountId)
   const records = useQuery({ ...tradesQuery(account?.id ?? 0), enabled: !!account })
@@ -66,6 +68,14 @@ export default function TradeReviewPanel({
   )
   const trades = useMemo(() => sortForReview(records.data ?? []), [records.data])
   const failed = accounts.isError ? accounts : records.isError ? records : null
+  async function refreshRecords() {
+    const result = await records.refetch()
+    const current = selected && result.data?.find((trade) => trade.id === selected.id)
+    if (current) {
+      const symbol = resolve(current.contract)
+      if (symbol) onSelect(symbol, current)
+    }
+  }
   return (
     <aside
       aria-label="记录复盘"
@@ -77,9 +87,18 @@ export default function TradeReviewPanel({
             <ReaderIcon className="text-teal-700" />
             记录复盘
           </h2>
-          <IconAction label="收起记录复盘" onClick={onClose}>
-            <Cross2Icon />
-          </IconAction>
+          <span className="flex items-center gap-1">
+            <IconAction
+              label="刷新交易记录"
+              onClick={() => void refreshRecords()}
+              disabled={records.isFetching}
+            >
+              <ReloadIcon className={records.isFetching ? 'animate-spin' : undefined} />
+            </IconAction>
+            <IconAction label="收起记录复盘" onClick={onClose}>
+              <Cross2Icon />
+            </IconAction>
+          </span>
         </div>
         {account && (
           <Select.Root
@@ -133,71 +152,109 @@ export default function TradeReviewPanel({
               const profit = trade.profit ?? 0
               const symbol = resolve(trade.contract)
               return (
-                <button
+                <div
                   key={trade.id}
-                  type="button"
-                  aria-pressed={selected?.id === trade.id}
-                  disabled={!symbol}
-                  className={`${interactive} block w-full space-y-1.5 border-b border-slate-100 px-3 py-3 text-left tabular-nums enabled:hover:bg-slate-50 aria-pressed:bg-teal-50 aria-pressed:shadow-[inset_3px_0_0_#0f766e] aria-pressed:enabled:hover:bg-teal-50`}
-                  onClick={() => {
-                    if (!symbol) return
-                    onSelect(symbol, trade)
-                    if (window.matchMedia('(max-width: 767px)').matches) onClose()
-                  }}
+                  className={`border-b border-slate-100 ${
+                    selected?.id === trade.id
+                      ? 'border-l-2 border-l-teal-600 bg-teal-50/40'
+                      : 'bg-white'
+                  }`}
                 >
-                  <span className="flex items-center gap-2 text-xs">
-                    <strong
-                      className="truncate font-mono text-sm text-slate-900"
-                      title={trade.contract}
-                    >
-                      {trade.contract}
-                    </strong>
-                    <span
-                      className={`shrink-0 rounded px-1.5 py-0.5 font-medium ${long ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}
-                    >
-                      {long ? '多' : '空'} {trade.lots} 手
+                  <button
+                    type="button"
+                    aria-pressed={selected?.id === trade.id}
+                    disabled={!symbol}
+                    className={`${interactive} block w-full space-y-2 px-3 py-3 text-left tabular-nums enabled:hover:bg-slate-50 aria-pressed:bg-transparent`}
+                    onClick={() => {
+                      if (!symbol) return
+                      onSelect(symbol, trade)
+                      if (window.matchMedia('(max-width: 767px)').matches) onClose()
+                    }}
+                  >
+                    <span className="flex items-center gap-2 text-xs">
+                      <strong
+                        className="truncate font-mono text-sm text-slate-900"
+                        title={trade.contract}
+                      >
+                        {trade.contract}
+                      </strong>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 font-medium ${long ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}
+                      >
+                        {long ? '多' : '空'} {trade.lots} 手
+                      </span>
+                      <span
+                        className={`ml-auto text-[13px] font-semibold ${profit > 0 ? 'text-red-600' : profit < 0 ? 'text-green-700' : 'text-slate-500'}`}
+                      >
+                        {profit > 0 ? '+' : ''}
+                        {displayNumber(trade.profit)}
+                      </span>
                     </span>
-                    <span
-                      className={`ml-auto text-[13px] font-semibold ${profit > 0 ? 'text-red-600' : profit < 0 ? 'text-green-700' : 'text-slate-500'}`}
-                    >
-                      {profit > 0 ? '+' : ''}
-                      {displayNumber(trade.profit)}
-                    </span>
-                  </span>
-                  <Execution label="开" time={trade.open_time} price={trade.open_price} />
-                  <Execution label="平" time={trade.close_time} price={trade.close_price} />
-                  {selected?.id === trade.id && (
-                    <span className="block space-y-2 border-t border-teal-200/70 pt-2">
-                      {(
-                        [
-                          ['开仓缘由', trade.open_reason],
-                          ['平仓缘由', trade.close_reason],
-                          ['操作反思', trade.reflection],
-                        ] as const
-                      ).map(([label, value]) => (
-                        <span key={label} className="block text-xs leading-5">
-                          <span className="block font-medium text-slate-500">{label}</span>
-                          <span className="block whitespace-pre-wrap wrap-anywhere text-slate-700">
-                            {value?.trim() ? value : '—'}
-                          </span>
-                        </span>
-                      ))}
-                    </span>
+                    <Execution label="开" time={trade.open_time} price={trade.open_price} />
+                    <Execution label="平" time={trade.close_time} price={trade.close_price} />
+                    {!symbol && (
+                      <span className="block text-xs text-amber-800">
+                        {stored.isPending || contracts.pending
+                          ? '正在匹配合约…'
+                          : symbol === null
+                            ? '存在同名合约，请在记录中补充交易所'
+                            : '未找到合约，请核对代码或同步行情'}
+                      </span>
+                    )}
+                  </button>
+                  {selected?.id === trade.id && symbol && account && (
+                    <div className="border-t border-teal-100 px-3 pb-3 pt-2.5">
+                      <div className="grid gap-2">
+                        {(
+                          [
+                            ['开仓缘由', trade.open_reason],
+                            ['平仓缘由', trade.close_reason],
+                            ['操作反思', trade.reflection],
+                          ] as const
+                        ).map(([label, value]) => (
+                          <div key={label} className="rounded-md bg-white/80 px-2.5 py-2 shadow-xs">
+                            <div className="mb-0.5 text-[11px] font-medium tracking-wide text-slate-500">
+                              {label}
+                            </div>
+                            <div className="whitespace-pre-wrap wrap-anywhere text-xs leading-5 text-slate-700">
+                              {value?.trim() ? value : '—'}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="mt-2 flex justify-end">
+                        <Button
+                          size="1"
+                          variant="soft"
+                          color="teal"
+                          className={interactive}
+                          onClick={() => setEditor(trade)}
+                        >
+                          <Pencil1Icon />
+                          编辑记录
+                        </Button>
+                      </div>
+                    </div>
                   )}
-                  {!symbol && (
-                    <span className="block text-xs text-amber-800">
-                      {stored.isPending || contracts.pending
-                        ? '正在匹配合约…'
-                        : symbol === null
-                          ? '存在同名合约，请在记录中补充交易所'
-                          : '未找到合约，请核对代码或同步行情'}
-                    </span>
-                  )}
-                </button>
+                </div>
               )
             })}
           </div>
         </>
+      )}
+      {editor && account && (
+        <TradeDialog
+          account={account}
+          trade={editor}
+          lockContract
+          onClose={(saved) => {
+            setEditor(null)
+            if (saved) {
+              const symbol = resolve(saved.contract)
+              if (symbol) onSelect(symbol, saved)
+            }
+          }}
+        />
       )}
     </aside>
   )

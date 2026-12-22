@@ -15,7 +15,12 @@ import { tradesQuery, tradePath } from './api'
 import FormDialog, { label } from './FormDialog'
 import { tradeFromForm, type Account, type Direction, type Trade } from './model'
 
-type Props = { account: Account; trade?: Trade; onClose: () => void }
+type Props = {
+  account: Account
+  trade?: Trade
+  onClose: (saved?: Trade) => void
+  lockContract?: boolean
+}
 
 function AmountInput({
   name,
@@ -42,7 +47,7 @@ function AmountInput({
   )
 }
 
-export default function TradeDialog({ account, trade, onClose }: Props) {
+export default function TradeDialog({ account, trade, onClose, lockContract = false }: Props) {
   const [direction, setDirection] = useState<Direction>(trade?.direction ?? 'long')
   const [images, setImages] = useState<ImageItem[]>(trade?.screenshots ?? [])
   const [pasting, setPasting] = useState(false)
@@ -57,9 +62,9 @@ export default function TradeDialog({ account, trade, onClose }: Props) {
       const path = tradePath(account.id)
       return saveJson<Trade>(trade ? `${path}/${trade.id}` : path, trade ? 'PUT' : 'POST', payload)
     },
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
       await client.invalidateQueries({ queryKey: tradesQuery(account.id).queryKey })
-      onClose()
+      onClose(saved)
     },
   })
   async function paste(event: ClipboardEvent<HTMLFormElement>) {
@@ -108,6 +113,8 @@ export default function TradeDialog({ account, trade, onClose }: Props) {
             required
             maxLength={95}
             autoComplete="off"
+            readOnly={lockContract}
+            className={lockContract ? 'bg-slate-50! text-slate-500!' : undefined}
           />
         </label>
         <label className={label}>
