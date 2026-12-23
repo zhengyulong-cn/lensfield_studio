@@ -5,12 +5,14 @@ import {
   AlertDialog,
   IconButton,
   SegmentedControl,
+  Select,
   Tabs,
   TextField,
 } from '@radix-ui/themes'
 import {
   Cross2Icon,
   BarChartIcon,
+  CalendarIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   ReaderIcon,
@@ -24,7 +26,12 @@ import BatchTradeDialog from '../features/trade-records/BatchTradeDialog'
 import TradeTable from '../features/trade-records/TradeTable'
 import { press } from '../features/trade-records/FormDialog'
 import { tradePath, tradesQuery } from '../features/trade-records/api'
-import { filterTrades, type Account, type Trade } from '../features/trade-records/model'
+import {
+  filterTrades,
+  groupTradesByDay,
+  type Account,
+  type Trade,
+} from '../features/trade-records/model'
 import { deleteTrades } from '../features/trade-records/batch-delete'
 
 const TradeAnalysis = lazy(() => import('../features/trade-records/analysis/TradeAnalysis'))
@@ -34,6 +41,7 @@ function Records({ account }: { account: Account }) {
   const query = useQuery(tradesQuery(account.id))
   const [term, setTerm] = useState('')
   const [direction, setDirection] = useState('all')
+  const [day, setDay] = useState('all')
   const [editor, setEditor] = useState<Trade | 'create' | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [importResult, setImportResult] = useState('')
@@ -88,7 +96,9 @@ function Records({ account }: { account: Account }) {
     },
   })
   const trades = query.data ?? []
-  const rows = filterTrades(trades, term, direction)
+  const byDay = groupTradesByDay(trades)
+  const days = [...byDay.keys()].sort().reverse()
+  const rows = filterTrades(day === 'all' ? trades : (byDay.get(day) ?? []), term, direction)
   const existing = new Set(trades.map((trade) => trade.id))
   const selectedIds = [...selected].filter((id) => existing.has(id))
   const busy = remove.isPending || batch.isPending || calibration.isPending
@@ -134,6 +144,34 @@ function Records({ account }: { account: Account }) {
             </TextField.Slot>
           )}
         </TextField.Root>
+        <Select.Root value={day} onValueChange={setDay}>
+          <Select.Trigger
+            aria-label="筛选交易日"
+            color="teal"
+            className="cursor-pointer! tabular-nums"
+          >
+            <span className="flex items-center gap-2">
+              <CalendarIcon className="text-slate-500" />
+              {day === 'all' ? '全部交易日' : day}
+            </span>
+          </Select.Trigger>
+          <Select.Content color="teal" position="popper" className="max-h-80!">
+            <Select.Item value="all">全部交易日</Select.Item>
+            {days.length > 0 && (
+              <Select.Group>
+                <Select.Label>当日开仓或平仓</Select.Label>
+                {days.map((date) => (
+                  <Select.Item key={date} value={date} textValue={date}>
+                    <span className="flex min-w-36 justify-between gap-4 tabular-nums">
+                      {date}
+                      <span className="text-xs opacity-75">{byDay.get(date)?.length} 笔</span>
+                    </span>
+                  </Select.Item>
+                ))}
+              </Select.Group>
+            )}
+          </Select.Content>
+        </Select.Root>
         <SegmentedControl.Root aria-label="筛选方向" value={direction} onValueChange={setDirection}>
           <SegmentedControl.Item value="all" className="cursor-pointer!">
             全部
@@ -271,6 +309,7 @@ function Records({ account }: { account: Account }) {
                     onClick={() => {
                       setTerm('')
                       setDirection('all')
+                      setDay('all')
                     }}
                   >
                     清除筛选

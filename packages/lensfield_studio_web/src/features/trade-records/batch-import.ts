@@ -24,11 +24,11 @@ open_price、close_price：价格，JSON 数字，最多两位小数。
   {
     "contract": "jm2705",
     "direction": "short",
-    "lots": "12",
+    "lots": 12,
     "open_time": "2026-12-21T21:11:11",
-    "open_price": "1258.5",
+    "open_price": 1258.5,
     "close_time": "2026-08-07T14:54:00",
-    "close_price": "1250.0",
+    "close_price": 1250.0,
   }
 ]
 \`\`\`

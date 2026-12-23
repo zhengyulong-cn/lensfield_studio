@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   tradeFromForm,
   filterTrades,
+  groupTradesByDay,
   displayNumber,
   selectedAccount,
 } from '../src/features/trade-records/model.ts'
@@ -94,6 +95,37 @@ test('按方向组合筛选合约代码或精确记录 ID', () => {
   assert.deepEqual(filterTrades(rows, '1', 'all'), [rows[1]])
   assert.deepEqual(filterTrades(rows, '705', 'short'), [rows[1]])
   assert.deepEqual(filterTrades(rows, 'fg', 'long'), [])
+})
+
+test('按开平仓交易日筛选，夜盘跨周归到周一，同一交易日只计一次', () => {
+  const open = {
+    id: 3,
+    contract: 'FG705',
+    direction: 'short',
+    open_time: '2026-11-02T09:00:00',
+    close_time: null,
+  }
+  const overnight = {
+    id: 2,
+    contract: 'jm2705',
+    direction: 'long',
+    open_time: '2026-10-30T21:00:00',
+    close_time: '2026-10-31T01:00:00',
+  }
+  const swing = {
+    id: 1,
+    contract: 'jm2705',
+    direction: 'short',
+    open_time: '2026-10-29T10:30:00',
+    close_time: '2026-11-02T13:30:00',
+  }
+  const days = groupTradesByDay([open, overnight, swing])
+  assert.equal(days.size, 2)
+  assert.deepEqual(days.get('2026-10-29'), [swing])
+  const monday = days.get('2026-11-02')
+  assert.deepEqual(monday, [open, overnight, swing])
+  assert.deepEqual(filterTrades(monday, 'JM', 'short'), [swing])
+  assert.deepEqual(filterTrades(monday, '2', 'long'), [overnight])
 })
 
 test('批量上传只提交新增的图片，保留已有截图和选择顺序', async (t) => {

@@ -1,5 +1,5 @@
 import { uploadImages, type ImageItem, type UploadedFile } from '../../apis/uploads.ts'
-import type { Trade } from '../trade-records/model.ts'
+import { tradeDays, type Trade } from '../trade-records/model.ts'
 import { calcTradeDay } from '../trade-records/analysis/trade-day.ts'
 
 export type LinkedTrade = Trade & { account_name: string; account: string }
@@ -19,10 +19,7 @@ export function currentTradeDay() {
 }
 
 export function belongsToDay(trade: Trade, day: string) {
-  return (
-    calcTradeDay(trade.open_time) === day ||
-    (trade.close_time !== null && calcTradeDay(trade.close_time) === day)
-  )
+  return tradeDays(trade).includes(day)
 }
 
 export function moveDate(day: string, offset: number) {

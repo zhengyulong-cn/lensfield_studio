@@ -1,4 +1,5 @@
 import type { UploadedFile } from '../../apis/uploads.ts'
+import { calcTradeDay } from './analysis/trade-day.ts'
 
 export type Account = {
   id: number
@@ -81,6 +82,25 @@ export function displayNumber(value: number | null) {
 }
 
 export const displayTime = (time: string) => time.replace('T', ' ')
+
+export function tradeDays(trade: Trade) {
+  const openDay = calcTradeDay(trade.open_time)
+  const closeDay = trade.close_time && calcTradeDay(trade.close_time)
+  return closeDay && closeDay !== openDay ? [openDay, closeDay] : [openDay]
+}
+
+export function groupTradesByDay(trades: Trade[]) {
+  const groups = new Map<string, Trade[]>()
+  for (const trade of trades) {
+    for (const day of tradeDays(trade)) {
+      const rows = groups.get(day)
+      if (rows) rows.push(trade)
+      else groups.set(day, [trade])
+    }
+  }
+  return groups
+}
+
 export function filterTrades(rows: Trade[], term: string, direction: string) {
   const query = term.trim().toLowerCase()
   return rows.filter(
