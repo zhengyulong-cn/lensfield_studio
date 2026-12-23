@@ -1,4 +1,4 @@
-import type { KlineChartData } from './chart'
+import type { KlineChartData, PriceLine } from './chart'
 import type { TradeReview } from './review/review'
 
 export type { KlineChartData } from './chart'
@@ -14,6 +14,7 @@ export type ContractData = {
 
 export type LiveCandle = { candle: KlineChartData; bucketStart: number | null }
 export type ChartMarketData = {
+  priceLines?: PriceLine[]
   history: KlineChartData[]
   review?: TradeReview
   otherReviews?: TradeReview[]

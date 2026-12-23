@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router'
 import UserMenu from '../features/auth/UserMenu'
+import AlertNotifications from '../features/alerts/AlertNotifications'
 
 const navigation = [
   { to: '/', label: '首页', end: true },
@@ -48,6 +49,7 @@ export default function Layout() {
         </div>
       </header>
       <Outlet />
+      <AlertNotifications />
     </div>
   )
 }

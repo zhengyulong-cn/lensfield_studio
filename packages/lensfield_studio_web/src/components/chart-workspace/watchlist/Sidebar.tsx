@@ -1,4 +1,4 @@
-import { StarFilledIcon, StarIcon, TargetIcon, ReaderIcon } from '@radix-ui/react-icons'
+import { BellIcon, StarFilledIcon, StarIcon, TargetIcon, ReaderIcon } from '@radix-ui/react-icons'
 import { interactive } from '../controls'
 import WatchlistPanel from './WatchlistPanel'
 import WatchlistSignals from './WatchlistSignals'
@@ -11,12 +11,20 @@ export type { Contract } from '../types'
 
 type Props = Omit<WatchlistPanelProps, 'onClose'> & {
   renderReview?: (close: () => void) => ReactNode
+  renderAlerts?: (close: () => void) => ReactNode
   opportunityFeed: OpportunityFeed
 }
 
-export default function Sidebar({ renderReview, opportunityFeed, ...watchlistProps }: Props) {
+export default function Sidebar({
+  renderReview,
+  renderAlerts,
+  opportunityFeed,
+  ...watchlistProps
+}: Props) {
   const tabClass = `${interactive} flex w-full flex-col items-center gap-1.5 rounded-md py-2.5 text-[11px]! leading-4! font-medium! text-slate-500 hover:bg-slate-100 aria-expanded:bg-teal-50 aria-expanded:text-teal-800`
-  const [panel, setPanel] = useState<'watchlist' | 'scanner' | 'review' | null>('watchlist')
+  const [panel, setPanel] = useState<'watchlist' | 'scanner' | 'review' | 'alerts' | null>(
+    'watchlist',
+  )
   const open = panel === 'watchlist'
   const scannerOpen = panel === 'scanner'
   const close = () => setPanel(null)
@@ -52,6 +60,7 @@ export default function Sidebar({ renderReview, opportunityFeed, ...watchlistPro
         </aside>
       )}
       {panel === 'review' && renderReview?.(close)}
+      {panel === 'alerts' && renderAlerts?.(close)}
       {scannerMounted && (
         <div className={scannerOpen ? 'contents' : 'hidden'}>
           <OpportunityPanel
@@ -94,6 +103,22 @@ export default function Sidebar({ renderReview, opportunityFeed, ...watchlistPro
             扫描
           </span>
         </button>
+        {renderAlerts && (
+          <button
+            type="button"
+            onClick={() => setPanel(panel === 'alerts' ? null : 'alerts')}
+            aria-expanded={panel === 'alerts'}
+            aria-label="预警监控"
+            className={tabClass}
+          >
+            <BellIcon width={17} height={17} />
+            <span>
+              预警
+              <br />
+              监控
+            </span>
+          </button>
+        )}
         {renderReview && (
           <button
             type="button"

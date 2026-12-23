@@ -1,5 +1,18 @@
-import { CandlestickSeries, ColorType, CrosshairMode, createChart } from 'lightweight-charts'
-import type { CandlestickData, IChartApi, ISeriesApi, Logical, Time } from 'lightweight-charts'
+import {
+  CandlestickSeries,
+  ColorType,
+  CrosshairMode,
+  LineStyle,
+  createChart,
+} from 'lightweight-charts'
+import type {
+  AutoscaleInfo,
+  CandlestickData,
+  IChartApi,
+  ISeriesApi,
+  Logical,
+  Time,
+} from 'lightweight-charts'
 import { useEffect, useRef, useState } from 'react'
 import { updateIndicators } from './indicators/chart'
 import type { IndicatorHandles } from './indicators/chart'
@@ -9,8 +22,10 @@ import { attachTradeReviews, focusTradeReview } from '../review/overlay'
 import type { TradeReview } from '../review/review'
 
 export type KlineChartData = CandlestickData<Time> & { volume?: number; hold?: number }
+export type PriceLine = { title: string; price: number; color: string; dashed: boolean }
 
 type KlineChartProps = {
+  priceLines?: PriceLine[]
   data: KlineChartData[]
   review?: TradeReview
   otherReviews?: TradeReview[]
@@ -46,6 +61,7 @@ function formatTime(time: Time) {
 
 /** Displays one candlestick series. Data must be ordered by time with no duplicates. */
 export default function KlineChart({
+  priceLines,
   data,
   review,
   otherReviews = noReviews,
@@ -131,6 +147,38 @@ export default function KlineChart({
       chart.remove()
     }
   }, [])
+
+  useEffect(() => {
+    const series = seriesRef.current
+    if (!series || !priceLines?.length) return
+    const prices = priceLines.map(({ price }) => price)
+    const lines = priceLines.map(({ dashed, ...options }) =>
+      series.createPriceLine({
+        ...options,
+        lineWidth: 1,
+        lineStyle: dashed ? LineStyle.Dashed : LineStyle.Solid,
+        axisLabelVisible: true,
+      }),
+    )
+    series.applyOptions({
+      autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+        const info = original()
+        if (!info?.priceRange) return info
+        return {
+          ...info,
+          priceRange: {
+            minValue: Math.min(info.priceRange.minValue, ...prices),
+            maxValue: Math.max(info.priceRange.maxValue, ...prices),
+          },
+        }
+      },
+    })
+    return () => {
+      if (seriesRef.current !== series) return
+      for (const line of lines) series.removePriceLine(line)
+      series.applyOptions({ autoscaleInfoProvider: null })
+    }
+  }, [priceLines])
 
   useEffect(() => {
     dataRef.current = data

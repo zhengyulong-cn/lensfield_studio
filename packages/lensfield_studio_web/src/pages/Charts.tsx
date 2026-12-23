@@ -2,12 +2,14 @@ import { Spinner } from '@radix-ui/themes'
 import ChartWorkspace from '../components/chart-workspace'
 import { useMemo, useReducer, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type { WatchlistData } from '../components/chart-workspace/types'
+import type { ChartMarketData, WatchlistData } from '../components/chart-workspace/types'
 import { firstWatchlistSymbol } from '../components/chart-workspace/watchlists'
 import { useChartMarketData } from '../features/chart-data/useChartMarketData'
 import { useContracts, useWatchlists } from '../features/chart-data/workspaceData'
 import { opportunityFeed } from '../features/chart-data/opportunityFeed'
 import TradeReviewPanel from '../features/trade-records/TradeReviewPanel'
+import AlertPanel from '../features/alerts/AlertPanel'
+import { positionLines, rulesQuery } from '../features/alerts/rules'
 import type { Trade } from '../features/trade-records/model'
 import { tradesQuery } from '../features/trade-records/api'
 import { reviewSymbols } from '../features/trade-records/review'
@@ -87,7 +89,19 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
     trade,
     reviewTrades,
   )
-  const markets = { 300: market5, 900: market15, 1800: market30, 3600: market60, 10800: market180 }
+  const rules = useQuery({ ...rulesQuery, refetchInterval: 30000 })
+  const lines = useMemo(
+    () => (trade ? undefined : positionLines(rules.data ?? [], symbol, rules.dataUpdatedAt)),
+    [rules.data, rules.dataUpdatedAt, symbol, trade],
+  )
+  const markets: Record<number, ChartMarketData> = {
+    300: { ...market5, priceLines: lines },
+    900: { ...market15, priceLines: lines },
+    1800: { ...market30, priceLines: lines },
+    3600: { ...market60, priceLines: lines },
+    10800: { ...market180, priceLines: lines },
+  }
+  const activeMarket = markets[layout.panels[layout.activeId].period]
   function selectContract(value: string) {
     exitReview()
     setSymbol(value)
@@ -96,6 +110,19 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
     <ChartWorkspace
       symbol={symbol}
       onSymbolChange={selectContract}
+      renderAlerts={(close) => (
+        <AlertPanel
+          symbol={symbol}
+          latestPrice={activeMarket.price ?? activeMarket.live?.candle.close ?? null}
+          symbols={[
+            ...new Set(
+              [symbol, ...watchlists.lists.flatMap((list) => list.symbols)].filter(Boolean),
+            ),
+          ]}
+          onSelect={selectContract}
+          onClose={close}
+        />
+      )}
       review={{
         selectedId: trade?.id,
         onExit: exitReview,

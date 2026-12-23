@@ -32,6 +32,7 @@ export type ChartWorkspaceProps = {
   markets: Record<number, ChartMarketData>
   watchlists: WatchlistData
   opportunityFeed: OpportunityFeed
+  renderAlerts?: (close: () => void) => ReactNode
   review?: {
     selectedId?: number
     onExit: () => void
@@ -48,6 +49,7 @@ export default function ChartWorkspace({
   markets,
   watchlists,
   opportunityFeed,
+  renderAlerts,
   review,
 }: ChartWorkspaceProps) {
   const contracts = contractData.items
@@ -135,6 +137,7 @@ export default function ChartWorkspace({
           contracts={contracts}
           symbol={symbol}
           renderReview={review?.renderPanel}
+          renderAlerts={renderAlerts}
           onSelect={addSymbol}
           lists={lists}
           activeListId={selectedListId}
