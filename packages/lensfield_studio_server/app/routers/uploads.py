@@ -76,6 +76,13 @@ def valid_image(path: Path) -> bool:
         return False
 
 
+async def validate_images(files: list[FileInfo], prefix: str):
+    for file in files:
+        if (file.prefix != prefix or not await file_exists(file)
+                or not await run_in_threadpool(valid_image, path_for(file.prefix, file.id))):
+            raise HTTPException(422, "截图不存在或不属于当前功能，请重新上传")
+
+
 @router.post("", status_code=201, response_model=list[FileInfo])
 async def upload_files(prefix: Annotated[str, Form(pattern=PREFIX_PATTERN, max_length=64)], files: Annotated[list[UploadFile], File()]):
     if not 1 <= len(files) <= MAX_FILES:

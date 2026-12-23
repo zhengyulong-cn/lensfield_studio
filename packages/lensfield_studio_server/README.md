@@ -14,6 +14,14 @@
 - 交易记录的 `screenshots` 按展示顺序保存上传返回的对象数组，每条最多 12 张。截图使用 `trade-records` 前缀，保存记录时校验文件存在及 PNG、JPEG、WebP 格式，图片最多 3200 万像素。移除截图或删除记录不会删除文件，上传后取消保存也会留下文件。备份和迁移数据库时需要同时备份 `storage` 目录，可按需清理不再引用的文件。
 - 交易记录的 `tags` 保存标签字符串数组。已有数据库升级时，在服务目录执行 `uv run python -m app.migrate_trade_tags`，旧记录初始化为空数组。迁移可重复执行，新数据库无需迁移。
 
+## 复盘日志
+
+服务启动时自动创建复盘日志表 `review_journals`。每个日期对应一行，主键为 `day`。
+
+- `GET /api/v1/review-journals` 返回已保存的日期。`GET /api/v1/review-journals/{day}` 读取指定日期的日志，尚未保存的日期返回空白文档。`day` 使用 `YYYY-MM-DD` 格式。
+- `PUT /api/v1/review-journals/{day}` 保存整篇日志。`trade_ids` 是按展示顺序保存的交易记录 ID 数组（JSON），可跨账户关联。读取日志时展示交易记录的最新内容，跳过已删除的交易。重新读取并保存日志后，失效的 ID 会从数组中移除。解除关联不会修改原交易。
+- 错过的机会 `missed` 和克制的操作 `restrained` 分别保存图文条目数组。每条至少填写文字说明 `description` 或提供截图 `images`，最多 12 张。通过公共上传接口使用 `review-journals` 前缀上传，文件保存在 `storage/review-journals/`。行为纪律 `discipline` 和复盘结论 `conclusion` 使用纯文本。
+
 ## 启动与行情服务
 
 运行 `uv sync`，复制 `.env.example` 为 `.env` 后执行 `uv run python main.py`。默认监听 `127.0.0.1:8000`，健康检查为 `GET /health`，文档位于 `/docs`。

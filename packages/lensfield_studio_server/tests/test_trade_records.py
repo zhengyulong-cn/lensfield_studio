@@ -13,12 +13,13 @@ from sqlalchemy import create_engine, inspect, select
 
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.mysql import create_tables
-from app.infrastructure.trade_repository import trade_accounts
+from app.infrastructure.trade_repository import review_journals as journals, trade_accounts
 from app.infrastructure.future_instrument_repository import future_instruments
 from app.infrastructure.kline_repository import klines
 from app.infrastructure.watchlist_repository import watchlists
 from app.middlewares.exceptions import register_exception_handlers
 from app.routers import accounts as account_routes, trade_records as record_routes, uploads as upload_routes
+from app.routers import review_journals
 
 
 def image():
@@ -43,7 +44,7 @@ class JournalTests(unittest.TestCase):
         self.enterContext(patch("app.services.account_password.account_cipher", return_value=self.cipher))
         app = FastAPI()
         register_exception_handlers(app)
-        for routes in (account_routes, record_routes, upload_routes):
+        for routes in (account_routes, record_routes, upload_routes, review_journals):
             app.include_router(routes.router)
         session = Mock()
         session.bind = None
@@ -59,6 +60,49 @@ class JournalTests(unittest.TestCase):
             "open_time": "2026-01-02T01:05:03Z", "fee": 1.25, "open_reason": "开仓依据",
         }
         self.path = "/accounts/1/trade-records"
+
+    def test_daily_journal_references_trades_across_accounts(self):
+        path = "/review-journals/2026-01-02"
+        self.assertEqual(self.client.get(path).json()["trades"], [])
+        self.assertEqual(self.client.get("/review-journals").json(), [])
+        self.client.post("/accounts", json=self.account)
+        self.client.post("/accounts", json={**self.account, "account": "0002"})
+        self.client.post(self.path, json={**self.trade, "tags": ["扛单"]})
+        second = "/accounts/2/trade-records"
+        self.client.post(second, json=self.trade)
+        files = self.client.post("/uploads", data={"prefix": "review-journals"}, files=[image()]).json()
+        body = {
+            "trade_ids": [2, 1], "missed": [{"images": files, "description": "错过回调"}],
+            "restrained": [{"description": "没有追涨"}], "discipline": "遵守止损", "conclusion": "继续保持",
+        }
+        saved = self.client.put(path, json=body)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual([name for name in inspect(self.db).get_table_names() if name.startswith("review_journal")],
+                         ["review_journals"])
+        stored_ids = select(journals.c.trade_ids)
+        self.assertEqual(self.db.scalar(stored_ids), [2, 1])
+        self.assertEqual([t["account"] for t in saved.json()["trades"]], ["0002", "0001"])
+        self.assertEqual(saved.json()["trades"][1]["tags"], ["扛单"])
+        self.assertEqual(self.client.get(path).json(), saved.json())
+        self.assertEqual(self.client.get("/review-journals").json(), ["2026-01-02"])
+        self.assertEqual(self.client.get("/review-journals/2026-01-03").json()["missed"], [])
+        for invalid in ({"trade_ids": [1, 1]}, {"trade_ids": [1, 999]}, {"trades": [self.trade]},
+                        {"missed": [{"images": [{**files[0], "prefix": "trade-records"}]}]}):
+            self.assertEqual(self.client.put(path, json={**body, **invalid}).status_code, 422)
+        self.assertEqual(self.client.get(path).json(), saved.json())
+        self.client.put(self.path + "/1", json={**self.trade, "reflection": "重新复盘"})
+        self.assertEqual(self.client.get(path).json()["trades"][1]["reflection"], "重新复盘")
+        self.client.delete(second + "/2")
+        remaining = self.client.get(path).json()
+        ids = [trade["id"] for trade in remaining["trades"]]
+        self.assertEqual(ids, [1])
+        self.assertEqual(self.db.scalar(stored_ids), [2, 1])
+        self.assertEqual(self.client.put(path, json={**body, "trade_ids": ids}).json(), remaining)
+        self.assertEqual(self.db.scalar(stored_ids), [1])
+        self.assertEqual(self.client.put(path, json={"trade_ids": [], "conclusion": "更新"}).status_code, 200)
+        self.assertEqual(self.db.scalar(stored_ids), [])
+        self.assertEqual(self.client.get(path).json()["missed"], [])
+        self.assertEqual(len(self.client.get(self.path).json()), 1)
 
     def test_records_reference_trading_accounts(self):
         self.client.post("/accounts", json=self.account)

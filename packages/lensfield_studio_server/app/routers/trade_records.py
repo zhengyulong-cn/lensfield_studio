@@ -16,8 +16,7 @@ from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.kline_repository import BEIJING
 from app.infrastructure.trade_repository import trade_accounts, trade_records
 from app.infrastructure.future_instrument_repository import future_instruments
-from starlette.concurrency import run_in_threadpool
-from app.routers.uploads import FileInfo, file_exists, path_for, valid_image
+from app.routers.uploads import FileInfo, validate_images
 
 router = APIRouter(prefix="/accounts/{account_id}/trade-records", tags=["trade-records"])
 Session = Annotated[AsyncSession, Depends(get_mysql_session)]
@@ -123,13 +122,6 @@ async def find_record(session: AsyncSession, account_id: int, record_id: int, *,
     return record
 
 
-async def validate_files(files: list[FileInfo]):
-    for file in files:
-        if (file.prefix != "trade-records" or not await file_exists(file)
-                or not await run_in_threadpool(valid_image, path_for(file.prefix, file.id))):
-            raise HTTPException(422, "截图不存在或不属于交易记录，请重新上传")
-
-
 @router.get("", response_model=list[Trade])
 async def list_records(account_id: int, session: Session):
     await require_account(session, account_id)
@@ -191,7 +183,7 @@ async def calibrate_profit(account_id: int, body: ProfitCalibration, session: Se
 async def create_records(account_id: int, body: BatchTrades, session: Session):
     await require_account(session, account_id, lock=True)
     for record in body.records:
-        await validate_files(record.screenshots)
+        await validate_images(record.screenshots, "trade-records")
     await session.execute(insert(trade_records), [
         {"account_id": account_id, **record.model_dump()} for record in body.records
     ])
@@ -207,7 +199,7 @@ async def get_record(account_id: int, record_id: int, session: Session):
 @router.post("", status_code=201, response_model=Trade)
 async def create_record(account_id: int, body: TradeInput, session: Session):
     await require_account(session, account_id, lock=True)
-    await validate_files(body.screenshots)
+    await validate_images(body.screenshots, "trade-records")
     result = await session.execute(insert(trade_records).values(account_id=account_id, **body.model_dump()))
     await session.commit()
     return Trade(id=result.inserted_primary_key[0], account_id=account_id, **body.model_dump())
@@ -216,7 +208,7 @@ async def create_record(account_id: int, body: TradeInput, session: Session):
 @router.put("/{record_id}", response_model=Trade)
 async def update_record(account_id: int, record_id: int, body: TradeInput, session: Session):
     record = await find_record(session, account_id, record_id, lock=True)
-    await validate_files(body.screenshots)
+    await validate_images(body.screenshots, "trade-records")
     await session.execute(update(trade_records).where(matches(account_id, record_id)).values(**body.model_dump()))
     await session.commit()
     return Trade(id=record_id, account_id=account_id, **body.model_dump())

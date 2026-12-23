@@ -74,7 +74,11 @@ export default function SessionGate({ children }: { children: ReactNode }) {
     const from = location.state?.from
     return (
       <Navigate
-        to={['/', '/charts', '/trade-records', '/data'].includes(from) ? from : '/charts'}
+        to={
+          ['/', '/charts', '/trade-records', '/review-journal', '/data'].includes(from)
+            ? from
+            : '/charts'
+        }
         replace
       />
     )

@@ -7,6 +7,7 @@ const navigation = [
   { to: '/charts', label: '图表', end: false },
   { to: '/opening-lots', label: '开仓手数', end: false },
   { to: '/trade-records', label: '交易记录', end: false },
+  { to: '/review-journal', label: '复盘日志', end: false },
   { to: '/data', label: '数据管理', end: false },
 ]
 

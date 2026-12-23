@@ -1,7 +1,7 @@
 """Trading accounts and trade journal tables. Times are local to Asia/Shanghai."""
 
 from sqlalchemy import (
-    JSON, Boolean, Column, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric,
+    JSON, Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric,
     String, Table, Text,
 )
 
@@ -37,4 +37,14 @@ trade_records = Table(
     Column("tags", JSON, nullable=False),
     Column("screenshots", JSON, nullable=False),
     Index("ix_trade_records_account_open", "account_id", "open_time", "id"),
+)
+
+review_journals = Table(
+    "review_journals", metadata,
+    Column("day", Date, primary_key=True),
+    Column("trade_ids", JSON, nullable=False),
+    Column("missed", JSON, nullable=False),
+    Column("restrained", JSON, nullable=False),
+    Column("discipline", Text, nullable=False),
+    Column("conclusion", Text, nullable=False),
 )
