@@ -32,10 +32,6 @@ export type ChartWorkspaceProps = {
   markets: Record<number, ChartMarketData>
   watchlists: WatchlistData
   opportunityFeed: OpportunityFeed
-  positions?: {
-    renderPanel: (close: () => void) => ReactNode
-    levels: import('./chart').PriceLevel[]
-  }
   review?: {
     selectedId?: number
     onExit: () => void
@@ -53,7 +49,6 @@ export default function ChartWorkspace({
   watchlists,
   opportunityFeed,
   review,
-  positions,
 }: ChartWorkspaceProps) {
   const contracts = contractData.items
   const visiblePanels = layout.panels.slice(0, layoutCounts[layout.layout])
@@ -67,7 +62,6 @@ export default function ChartWorkspace({
   }>({ key: replayKey, mode: 'off' })
   if (replayState.key !== replayKey) setReplayState({ key: replayKey, mode: 'off' })
   const replayMode = replayState.key === replayKey ? replayState.mode : 'off'
-  const livePositions = replayMode === 'off' && !review?.selectedId ? positions : undefined
   const setReplayMode = (mode: 'off' | 'selecting' | 'active') =>
     setReplayState({ key: replayKey, mode })
   const [searchOpen, setSearchOpen] = useState(false)
@@ -121,7 +115,6 @@ export default function ChartWorkspace({
           >
             <div className="isolate flex min-h-0 min-w-0 flex-1 flex-col">
               <ChartGrid
-                levels={livePositions?.levels}
                 contractName={contracts.find((item) => item.symbol === symbol)?.name}
                 symbol={symbol}
                 layout={layout}
@@ -142,7 +135,6 @@ export default function ChartWorkspace({
           contracts={contracts}
           symbol={symbol}
           renderReview={review?.renderPanel}
-          renderPositions={positions?.renderPanel}
           onSelect={addSymbol}
           lists={lists}
           activeListId={selectedListId}

@@ -2,10 +2,8 @@ import { Spinner } from '@radix-ui/themes'
 import ChartWorkspace from '../components/chart-workspace'
 import { useMemo, useReducer, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import PositionPanel from '../features/positions/PositionPanel'
-import { positionsQuery } from '../features/positions/api'
 import type { WatchlistData } from '../components/chart-workspace/types'
-import { contractKey, firstWatchlistSymbol } from '../components/chart-workspace/watchlists'
+import { firstWatchlistSymbol } from '../components/chart-workspace/watchlists'
 import { useChartMarketData } from '../features/chart-data/useChartMarketData'
 import { useContracts, useWatchlists } from '../features/chart-data/workspaceData'
 import { opportunityFeed } from '../features/chart-data/opportunityFeed'
@@ -90,22 +88,6 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
     reviewTrades,
   )
   const markets = { 300: market5, 900: market15, 1800: market30, 3600: market60, 10800: market180 }
-  const { data } = useQuery(positionsQuery)
-  const positions = useMemo(
-    () => data?.filter((p) => !p.closed_at && contractKey(p) === symbol) ?? [],
-    [data, symbol],
-  )
-  const levels = useMemo(
-    () =>
-      positions.flatMap((p) => {
-        const prefix = positions.length > 1 ? '#' + p.id + ' ' : ''
-        return [
-          { title: prefix + '成本', price: p.cost, color: '#1d4ed8' },
-          { title: prefix + '止损', price: p.stop_price, color: '#b45309' },
-        ]
-      }),
-    [positions],
-  )
   function selectContract(value: string) {
     exitReview()
     setSymbol(value)
@@ -114,17 +96,6 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
     <ChartWorkspace
       symbol={symbol}
       onSymbolChange={selectContract}
-      positions={{
-        levels,
-        renderPanel: (close) => (
-          <PositionPanel
-            lists={watchlists.lists}
-            symbol={symbol}
-            onSelect={selectContract}
-            onClose={close}
-          />
-        ),
-      }}
       review={{
         selectedId: trade?.id,
         onExit: exitReview,

@@ -14,7 +14,6 @@ import { reviewWarning } from './review/review'
 
 type ReplayMode = 'off' | 'selecting' | 'active'
 type Props = {
-  levels?: import('./chart').PriceLevel[]
   contractName?: string
   symbol: string
   interval: number
@@ -30,7 +29,6 @@ type Props = {
 }
 
 export default function ChartPane({
-  levels,
   contractName,
   symbol,
   interval,
@@ -46,7 +44,6 @@ export default function ChartPane({
 }: Props) {
   return (
     <ChartPaneContent
-      levels={levels}
       key={`${symbol}-${interval}-${market.review?.id ?? 'live'}`}
       contractName={contractName}
       symbol={symbol}
@@ -65,7 +62,6 @@ export default function ChartPane({
 }
 
 function ChartPaneContent({
-  levels,
   contractName,
   symbol,
   interval,
@@ -231,7 +227,6 @@ function ChartPaneContent({
           </div>
         ) : visibleCandles.length ? (
           <KlineChart
-            levels={levels}
             data={visibleCandles}
             review={market.review}
             otherReviews={market.otherReviews}

@@ -1,10 +1,4 @@
-import {
-  CandlestickSeries,
-  ColorType,
-  CrosshairMode,
-  LineStyle,
-  createChart,
-} from 'lightweight-charts'
+import { CandlestickSeries, ColorType, CrosshairMode, createChart } from 'lightweight-charts'
 import type { CandlestickData, IChartApi, ISeriesApi, Logical, Time } from 'lightweight-charts'
 import { useEffect, useRef, useState } from 'react'
 import { updateIndicators } from './indicators/chart'
@@ -16,9 +10,7 @@ import type { TradeReview } from '../review/review'
 
 export type KlineChartData = CandlestickData<Time> & { volume?: number; hold?: number }
 
-export type PriceLevel = { title: string; price: number; color: string }
 type KlineChartProps = {
-  levels?: PriceLevel[]
   data: KlineChartData[]
   review?: TradeReview
   otherReviews?: TradeReview[]
@@ -54,7 +46,6 @@ function formatTime(time: Time) {
 
 /** Displays one candlestick series. Data must be ordered by time with no duplicates. */
 export default function KlineChart({
-  levels,
   data,
   review,
   otherReviews = noReviews,
@@ -140,22 +131,6 @@ export default function KlineChart({
       chart.remove()
     }
   }, [])
-
-  useEffect(() => {
-    const series = seriesRef.current
-    if (!series || !levels?.length) return
-    const lines = levels.map((level) =>
-      series.createPriceLine({
-        ...level,
-        lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-      }),
-    )
-    return () => {
-      if (seriesRef.current === series) for (const line of lines) series.removePriceLine(line)
-    }
-  }, [levels])
 
   useEffect(() => {
     dataRef.current = data
