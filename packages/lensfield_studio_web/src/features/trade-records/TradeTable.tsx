@@ -4,6 +4,7 @@ import { Cross2Icon, EyeOpenIcon, ImageIcon, Pencil1Icon, TrashIcon } from '@rad
 import { imageUrl } from '../../apis/uploads'
 import { displayNumber, displayTime, type Trade } from './model'
 import { press } from './FormDialog'
+import TradeTags from './TradeTags'
 
 const notes = { open_reason: '开仓缘由', close_reason: '平仓缘由', reflection: '操作反思' } as const
 const noteKeys = Object.keys(notes) as (keyof typeof notes)[]
@@ -108,6 +109,10 @@ function Details({
               <Execution time={trade.close_time} price={trade.close_price} />
             </div>
           </div>
+          <div>
+            <h3 className="mb-1 text-xs text-slate-500">标签</h3>
+            <TradeTags tags={trade.tags ?? []} />
+          </div>
           {noteKeys.map((key) => (
             <div key={key}>
               <h3 className="mb-1 text-xs text-slate-500">{notes[key]}</h3>
@@ -156,7 +161,7 @@ export default function TradeTable({ rows, selected, busy, onSelect, onEdit, onD
   const selectedVisible = rows.filter((row) => selected.has(row.id)).length
   return (
     <>
-      <table className="w-full min-w-[1190px] table-fixed border-separate border-spacing-0 text-left text-[13px] whitespace-nowrap tabular-nums">
+      <table className="w-full min-w-[1350px] table-fixed border-separate border-spacing-0 text-left text-[13px] whitespace-nowrap tabular-nums">
         <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-600 [&_th]:h-10 [&_th]:border-b [&_th]:border-slate-200 [&_th]:px-2.5 [&_th]:font-medium">
           <tr>
             <th scope="col" className="w-11 text-center">
@@ -202,6 +207,9 @@ export default function TradeTable({ rows, selected, busy, onSelect, onEdit, onD
             </th>
             <th scope="col" className="w-24 text-right">
               操作盈亏
+            </th>
+            <th scope="col" className="w-48">
+              标签
             </th>
             {noteKeys.map((key) => (
               <th key={key} scope="col">
@@ -265,6 +273,9 @@ export default function TradeTable({ rows, selected, busy, onSelect, onEdit, onD
               </td>
               <td className="truncate text-right" title={displayNumber(row.profit)}>
                 <Profit value={row.profit} />
+              </td>
+              <td className="py-2">
+                <TradeTags tags={row.tags ?? []} />
               </td>
               {noteKeys.map((key) => (
                 <td key={key} className="truncate" title={row[key]}>

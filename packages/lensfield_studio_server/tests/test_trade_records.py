@@ -229,6 +229,20 @@ class JournalTests(unittest.TestCase):
                 self.assertEqual(result.status_code, 422, result.text)
         self.assertEqual(self.client.get(self.path).json(), [])
 
+    def test_trade_tags_create_update_and_batch(self):
+        self.client.post("/accounts", json=self.account)
+        result = self.client.post(self.path, json=self.trade)
+        self.assertEqual(result.status_code, 201, result.text)
+        self.assertEqual(result.json()["tags"], [])
+        tags = ["扛单", "错误开仓结构", "情绪化开仓"]
+        result = self.client.put(self.path + "/1", json={**self.trade, "tags": tags})
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(self.client.get(self.path).json()[0]["tags"], tags)
+        result = self.client.post(self.path + "/batch", json={"records": [{**self.trade, "tags": ["扛单"]}]})
+        self.assertEqual(result.status_code, 201, result.text)
+        self.assertEqual(self.client.get(self.path).json()[0]["tags"], ["扛单"])
+        self.assertEqual(self.client.put(self.path + "/1", json={**self.trade, "tags": ["扛单", "扛单"]}).status_code, 422)
+
     def test_batch_create_is_account_scoped_and_validates_before_writing(self):
         self.client.post("/accounts", json=self.account)
         batch = self.path + "/batch"

@@ -17,6 +17,7 @@ export function selectedAccount(accounts: Account[], selected?: number): Account
   )
 }
 export type Direction = 'long' | 'short'
+export const tradeTags = ['扛单', '错误开仓结构', '情绪化开仓'] as const
 export type TradeInput = {
   contract: string
   direction: Direction
@@ -30,6 +31,7 @@ export type TradeInput = {
   open_reason: string
   close_reason: string
   reflection: string
+  tags: string[]
   screenshots: UploadedFile[]
 }
 export type Trade = TradeInput & { id: number; account_id: number }
@@ -69,6 +71,7 @@ export function tradeFromForm(data: FormData, direction: Direction): TradeInput 
     open_reason: field('open_reason'),
     close_reason: field('close_reason'),
     reflection: field('reflection'),
+    tags: data.getAll('tags').map(String),
     screenshots: [],
   }
 }

@@ -10,6 +10,7 @@ import { accountsQuery, tradesQuery } from './api'
 import { displayNumber, displayTime, selectedAccount, type Trade } from './model'
 import { reviewSymbols, sortForReview } from './review'
 import TradeDialog from './TradeDialog'
+import TradeTags from './TradeTags'
 
 type Props = {
   contracts: ContractData
@@ -192,6 +193,7 @@ export default function TradeReviewPanel({
                     </span>
                     <Execution label="开" time={trade.open_time} price={trade.open_price} />
                     <Execution label="平" time={trade.close_time} price={trade.close_price} />
+                    {!!trade.tags?.length && <TradeTags tags={trade.tags} />}
                     {!symbol && (
                       <span className="block text-xs text-amber-800">
                         {stored.isPending || contracts.pending

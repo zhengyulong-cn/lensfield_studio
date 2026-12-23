@@ -28,6 +28,13 @@ test('识别未平仓与已平仓记录，并标注未知手续费', () => {
   assert.equal(rows[1].missingFee, false)
 })
 
+test('批量导入保留标签并拒绝重复或无效标签', () => {
+  const { rows } = parse({ ...open, tags: ['扛单', '情绪化开仓'] })
+  assert.deepEqual(rows[0].trade.tags, ['扛单', '情绪化开仓'])
+  assert.ok(parse({ ...open, tags: ['扛单', '扛单'] }).rows[0].error)
+  assert.ok(parse({ ...open, tags: [''] }).rows[0].error)
+})
+
 test('拒绝不完整、不合法及无法保存的记录', () => {
   for (const patch of [
     { open_time: '2026-02-30 09:00:00' },

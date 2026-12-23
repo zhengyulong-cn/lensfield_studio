@@ -75,6 +75,7 @@ function parseRow(value: unknown, index: number): ImportRow {
       'open_reason',
       'close_reason',
       'reflection',
+      'tags',
       'screenshots',
     ]
     const unknown = Object.keys(row).filter((key) => !allowed.includes(key))
@@ -107,6 +108,17 @@ function parseRow(value: unknown, index: number): ImportRow {
       if (row[key] != null && (typeof row[key] !== 'string' || row[key].length > 10000))
         throw new Error(`${key}必须是长度不超过 10000 的字符串`)
       data.set(key, (row[key] as string | null | undefined) ?? '')
+    }
+    if (row.tags != null) {
+      if (
+        !Array.isArray(row.tags) ||
+        row.tags.length > 100 ||
+        row.tags.some((tag) => typeof tag !== 'string' || !tag.trim() || tag.trim().length > 100)
+      )
+        throw new Error('tags 必须是有效的标签字符串数组')
+      const tags = row.tags.map((tag: string) => tag.trim())
+      if (new Set(tags).size !== tags.length) throw new Error('标签不能重复')
+      for (const tag of tags) data.append('tags', tag)
     }
     if (row.screenshots != null && (!Array.isArray(row.screenshots) || row.screenshots.length))
       throw new Error('批量导入不支持截图文件，请在新增后编辑上传')

@@ -54,6 +54,7 @@ class TradeInput(BaseModel):
     open_reason: Note = ""
     close_reason: Note = ""
     reflection: Note = ""
+    tags: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=100)
     screenshots: list[FileInfo] = Field(default_factory=list, max_length=12)
 
     @field_validator("open_time", "close_time")
@@ -69,6 +70,8 @@ class TradeInput(BaseModel):
 
     @model_validator(mode="after")
     def validate_trade(self) -> Self:
+        if len(set(self.tags)) != len(self.tags):
+            raise ValueError("标签不能重复")
         if (self.close_time is None) != (self.close_price is None):
             raise ValueError("平仓时间与平仓价格需一起填写")
         if self.close_time is not None and self.close_time < self.open_time:

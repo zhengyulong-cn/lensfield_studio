@@ -1,5 +1,5 @@
 import { useRef, useState, type ClipboardEvent } from 'react'
-import { SegmentedControl, TextArea, TextField } from '@radix-ui/themes'
+import { Checkbox, SegmentedControl, TextArea, TextField } from '@radix-ui/themes'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import FileUpload from '../../components/FileUpload'
 import { saveJson } from '../../apis/request'
@@ -13,7 +13,7 @@ import {
 } from '../../apis/uploads'
 import { tradesQuery, tradePath } from './api'
 import FormDialog, { label } from './FormDialog'
-import { tradeFromForm, type Account, type Direction, type Trade } from './model'
+import { tradeFromForm, tradeTags, type Account, type Direction, type Trade } from './model'
 
 type Props = {
   account: Account
@@ -50,6 +50,7 @@ function AmountInput({
 export default function TradeDialog({ account, trade, onClose, lockContract = false }: Props) {
   const [direction, setDirection] = useState<Direction>(trade?.direction ?? 'long')
   const [images, setImages] = useState<ImageItem[]>(trade?.screenshots ?? [])
+  const [tags, setTags] = useState<string[]>(trade?.tags ?? [])
   const [pasting, setPasting] = useState(false)
   const [pasteError, setPasteError] = useState('')
   const pasteLock = useRef(false)
@@ -57,6 +58,7 @@ export default function TradeDialog({ account, trade, onClose, lockContract = fa
   const save = useMutation({
     mutationFn: async (data: FormData) => {
       const payload = tradeFromForm(data, direction)
+      payload.tags = tags
       payload.screenshots = await uploadImages(images, 'trade-records')
       setImages(payload.screenshots)
       const path = tradePath(account.id)
@@ -210,6 +212,28 @@ export default function TradeDialog({ account, trade, onClose, lockContract = fa
           操作盈亏
           <AmountInput name="profit" value={trade?.profit} />
         </label>
+      </fieldset>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold text-slate-800">标签</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {[...new Set([...tradeTags, ...tags])].map((tag) => (
+            <label
+              key={tag}
+              className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700"
+            >
+              <Checkbox
+                color="teal"
+                checked={tags.includes(tag)}
+                onCheckedChange={(checked) =>
+                  setTags((current) =>
+                    checked === true ? [...current, tag] : current.filter((item) => item !== tag),
+                  )
+                }
+              />
+              {tag}
+            </label>
+          ))}
+        </div>
       </fieldset>
       <label className={label}>
         操作反思
