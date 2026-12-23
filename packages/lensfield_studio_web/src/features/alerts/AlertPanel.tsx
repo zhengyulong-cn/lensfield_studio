@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Badge, Button, Spinner, Tabs } from '@radix-ui/themes'
+import { Badge, Button, Spinner, Switch, Tabs } from '@radix-ui/themes'
 import {
   BellIcon,
   Cross2Icon,
@@ -51,12 +51,22 @@ function Rules({
   const [editor, setEditor] = useState<Rule | 'new'>()
   const [deleting, setDeleting] = useState<Rule>()
   const query = useQuery(rulesQuery)
+  const toggle = useMutation({
+    mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) =>
+      request<void>('/alerts/' + id + '/enabled', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      }),
+    onSettled: () => client.invalidateQueries({ queryKey: rulesKey }),
+  })
   const remove = useMutation({
     mutationFn: (id: number) => request('/alerts/' + id, { method: 'DELETE' }),
     onSuccess: () => client.invalidateQueries({ queryKey: rulesKey }),
   })
   const rows = query.data?.filter((rule) => (rule.kind === 'position') === position)
   const now = query.dataUpdatedAt
+  const busy = !!editor || remove.isPending || toggle.isPending
   return (
     <>
       <div className="flex shrink-0 items-center justify-between px-3 py-2">
@@ -64,7 +74,7 @@ function Rules({
         <Button
           color="teal"
           size="1"
-          disabled={!!editor || !symbols.length}
+          disabled={busy || !symbols.length}
           onClick={() => setEditor('new')}
         >
           <PlusIcon />
@@ -96,17 +106,21 @@ function Rules({
         {rows?.map((rule) => {
           if (editor && editor !== 'new' && editor.id === rule.id) return null
           const expired = isExpired(rule, now)
+          const ended = rule.triggered || expired
+          const switching = toggle.isPending && toggle.variables.id === rule.id
           const state = rule.triggered
             ? '已触发'
             : expired
               ? '已过期'
-              : rule.realtime
-                ? '监控中'
-                : '采集关闭'
+              : !rule.enabled
+                ? '已暂停'
+                : rule.realtime
+                  ? '监控中'
+                  : '采集关闭'
           const long = rule.direction === 'long'
           return (
             <article key={rule.id} className={card}>
-              <header className="flex items-center gap-2">
+              <header className="flex items-center gap-1.5">
                 <button
                   className={
                     interactive +
@@ -121,23 +135,34 @@ function Rules({
                 >
                   {state}
                 </Badge>
-                <span className="ml-auto text-xs text-slate-400">#{rule.id}</span>
-                <IconAction
-                  label="编辑监控"
-                  disabled={!!editor || remove.isPending}
-                  onClick={() => setEditor(rule)}
-                >
+                <span className="mr-auto text-xs text-slate-400">#{rule.id}</span>
+                <Switch
+                  size="1"
+                  color="teal"
+                  aria-label={rule.contract + ' 监控开关 #' + rule.id}
+                  aria-busy={switching}
+                  className="shrink-0 enabled:cursor-pointer!"
+                  checked={!ended && (switching ? toggle.variables.enabled : rule.enabled)}
+                  disabled={ended || busy}
+                  onCheckedChange={(enabled) => toggle.mutate({ id: rule.id, enabled })}
+                />
+                <IconAction label="编辑监控" disabled={busy} onClick={() => setEditor(rule)}>
                   <Pencil1Icon />
                 </IconAction>
                 <IconAction
                   danger
                   label="删除监控"
-                  disabled={!!editor || remove.isPending}
+                  disabled={busy}
                   onClick={() => setDeleting(rule)}
                 >
                   <TrashIcon />
                 </IconAction>
               </header>
+              {toggle.error && toggle.variables.id === rule.id && (
+                <p role="alert" className="text-xs text-red-600">
+                  {toggle.error.message}
+                </p>
+              )}
               {rule.kind === 'position' ? (
                 <>
                   <div className="mt-1 flex items-center gap-2 text-sm tabular-nums">

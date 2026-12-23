@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,6 +46,11 @@ class Rule(Symbol):
         return self
 
 
+class RuleSwitch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: StrictBool
+
+
 @router.get("")
 async def list_rules(request: Request, session: Session):
     rows = (await session.execute(select(repo.rules).order_by(repo.rules.c.id.desc()))).mappings()
@@ -83,6 +88,21 @@ async def edit_rule(rule_id: int, body: Rule, request: Request, session: Session
     await session.commit()
     await request.app.state.alerts.refresh()
     return {"id": rule_id}
+
+
+@router.patch("/{rule_id}/enabled", status_code=204)
+async def switch_rule(rule_id: int, body: RuleSwitch, request: Request, session: Session):
+    rules = repo.rules
+    rule = (await session.execute(
+        select(rules).where(rules.c.id == rule_id).with_for_update()
+    )).mappings().one_or_none()
+    if rule is None:
+        raise HTTPException(404, "监控已删除，请刷新列表")
+    if body.enabled and (rule["triggered"] or rule["expires_at"] <= repo.now()):
+        raise HTTPException(409, "监控已结束，请编辑并重置后再开启")
+    await session.execute(update(rules).where(rules.c.id == rule_id).values(enabled=body.enabled))
+    await session.commit()
+    await request.app.state.alerts.refresh()
 
 
 @router.delete("/{rule_id}", status_code=204)

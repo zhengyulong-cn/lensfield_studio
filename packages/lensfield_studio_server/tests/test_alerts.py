@@ -146,6 +146,46 @@ class AlertTests(unittest.TestCase):
     def history_rows(self):
         return self.client.get("/alerts/logs").json()
 
+    def switch(self, rule_id, enabled):
+        return self.client.patch(f"/alerts/{rule_id}/enabled", json={"enabled": enabled})
+
+    def test_pause_blocks_pending_signals_and_survives_refresh_and_edit(self):
+        self.create(kind="position", direction="long", cost=100, price=95)
+        self.create(kind="price_down", price=95)
+        old = next(rule for rule in self.service.rules[self.symbol] if rule["id"] == 1)
+        self.assertTrue(old["enabled"])
+        self.assertEqual(self.switch(1, False).status_code, 204)
+        self.client.portal.call(self.service.fire, old, "price", self.clock.return_value, 94,
+                                "delayed stop", self.clock.return_value)
+        self.tick(94, "2026-12-18T09:01")
+        self.assertEqual([row["rule_id"] for row in self.history_rows()], [2])
+        self.assertNotIn(self.symbol, self.service.market.listeners)
+        self.assertEqual(self.edit(1, kind="position", direction="long", cost=101, price=97).status_code, 200)
+        self.client.portal.call(self.service.refresh)
+        self.assertFalse(self.service.rules)
+        self.assertFalse(self.client.get("/alerts").json()[1]["enabled"])
+        self.assertEqual(self.switch(1, True).status_code, 204)
+        self.tick(97, "2026-12-18T09:02")
+        self.assertEqual([row["rule_id"] for row in self.history_rows()], [1, 2])
+        self.assertEqual(self.switch(2, True).status_code, 409)
+
+    def test_resume_preserves_expiry_and_daily_limit(self):
+        self.create(kind="price_up", price=105, frequency="daily", days=3)
+        self.tick(106, "2026-12-18T09:01")
+        self.assertEqual(self.switch(1, False).status_code, 204)
+        self.clock.return_value = datetime(2026, 12, 18, 10)
+        self.assertEqual(self.switch(1, True).status_code, 204)
+        self.tick(106, "2026-12-18T10:01")
+        self.assertEqual(len(self.history_rows()), 1)
+        self.tick(100, "2026-12-18T21:01")
+        self.tick(106, "2026-12-18T21:02")
+        self.assertEqual(len(self.history_rows()), 2)
+        self.assertEqual(self.switch(1, False).status_code, 204)
+        self.clock.return_value = datetime(2026, 12, 21, 9)
+        self.assertEqual(self.switch(1, True).status_code, 409)
+        self.assertEqual(self.switch(999, False).status_code, 404)
+        self.assertEqual(self.switch(1, "false").status_code, 422)
+
     def test_one_shot_and_reconnect(self):
         self.assertEqual(self.create(kind="price_up", price=105, period=300).status_code, 422)
         self.assertEqual(self.create(kind="ema_up").status_code, 422)

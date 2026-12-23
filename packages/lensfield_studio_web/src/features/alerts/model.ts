@@ -31,6 +31,7 @@ export type Rule = ContractRef & {
   days: 1 | 3 | 7
   expires_at: string
   realtime: boolean
+  enabled: boolean
   triggered: boolean
 }
 export type AlertLog = ContractRef & {

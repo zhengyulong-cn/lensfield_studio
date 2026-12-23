@@ -213,7 +213,10 @@ export default function RuleForm({
         {!position && frequency === 'bar' && priceRule && <p>价格穿越按 5F 去重。</p>}
         {!position && frequency === 'daily' && <p>夜盘计入下一交易日。</p>}
         {rule && (
-          <p className="leading-5 text-slate-500">保存后重置提醒次数，有效期从保存时重新计算。</p>
+          <p className="leading-5 text-slate-500">
+            保存后重置提醒次数，有效期从保存时重新计算。
+            {!rule.enabled && '此监控将保持暂停。'}
+          </p>
         )}
         {save.error && (
           <p role="alert" className="text-red-600">

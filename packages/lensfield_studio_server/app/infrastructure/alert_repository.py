@@ -11,6 +11,7 @@ rules = Table(
     "alert_rules", metadata,
     Column("id", Integer, primary_key=True),
     Column("revision", Integer, nullable=False, server_default="0"),
+    Column("enabled", Boolean, nullable=False, server_default="1"),
     Column("exchange", String(32), nullable=False),
     Column("contract", String(95), nullable=False),
     Column("kind", String(24), nullable=False),
@@ -42,10 +43,12 @@ logs = Table(
 )
 
 
-def ensure_rule_revision(connection):
-    columns = inspect(connection).get_columns(rules.name)
-    if not any(column["name"] == "revision" for column in columns):
+def ensure_rule_columns(connection):
+    columns = {column["name"] for column in inspect(connection).get_columns(rules.name)}
+    if "revision" not in columns:
         connection.exec_driver_sql("ALTER TABLE alert_rules ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
+    if "enabled" not in columns:
+        connection.exec_driver_sql("ALTER TABLE alert_rules ADD COLUMN enabled BOOLEAN NOT NULL DEFAULT 1")
 
 
 def now():
@@ -53,7 +56,9 @@ def now():
 
 
 def active_rules():
-    return select(rules).where(rules.c.triggered.is_(False), rules.c.expires_at > now())
+    return select(rules).where(
+        rules.c.enabled.is_(True), rules.c.triggered.is_(False), rules.c.expires_at > now(),
+    )
 
 
 async def record(session, rule, condition, bucket, price, reason, time):
