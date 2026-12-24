@@ -22,6 +22,8 @@ import {
   timeAtLogical,
 } from './timeMapping'
 import { resolveStyle } from './styles'
+import { fibonacciPrice, FIBONACCI_LEVELS } from './fibonacci'
+import { targetPrice, TARGET_RATIOS } from './targetLine'
 import { drawDrawingLabels, type DrawingLabel } from './label'
 
 export class DrawingPrimitive implements ISeriesPrimitive<Time> {
@@ -89,6 +91,26 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
       item.positionLevels && this.series.priceToCoordinate(item.positionLevels.lowerPrice)
     const upperY =
       item.positionLevels && this.series.priceToCoordinate(item.positionLevels.upperPrice)
+    const fibonacciCoordinates =
+      item.tool === 'fibonacci'
+        ? Object.fromEntries(
+            FIBONACCI_LEVELS.map((ratio) => [
+              ratio,
+              this.series!.priceToCoordinate(
+                fibonacciPrice(item.start.price, item.end.price, ratio),
+              ),
+            ]),
+          )
+        : undefined
+    const targetCoordinates =
+      item.tool === 'target_line'
+        ? Object.fromEntries(
+            TARGET_RATIOS.map((ratio) => [
+              ratio,
+              this.series!.priceToCoordinate(targetPrice(item.start.price, item.end.price, ratio)),
+            ]),
+          )
+        : undefined
     const pointCoordinates = item.points?.map((point) => {
       const index = logicalAtTime(this.getBars(), point.time, this.period)
       if (index === null) return undefined
@@ -103,6 +125,9 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
       endY === null ||
       lowerY === null ||
       upperY === null ||
+      (fibonacciCoordinates &&
+        Object.values(fibonacciCoordinates).some((value) => value === null)) ||
+      (targetCoordinates && Object.values(targetCoordinates).some((value) => value === null)) ||
       pointCoordinates?.some((point) => !point)
     )
       return undefined
@@ -114,6 +139,8 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
       endY,
       lowerY,
       upperY,
+      fibonacciCoordinates: fibonacciCoordinates as Record<number, number> | undefined,
+      targetCoordinates: targetCoordinates as Record<number, number> | undefined,
       pointCoordinates: pointCoordinates as { x: number; y: number }[] | undefined,
     }
   }

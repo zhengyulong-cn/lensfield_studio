@@ -1,6 +1,22 @@
 import type { DrawingStyle, TwoPointDrawing } from './strategies/types'
 
 export function defaultStyle(drawing: TwoPointDrawing): Required<DrawingStyle> {
+  if (drawing.tool === 'target_line') {
+    return {
+      borderColor: '#0284c7',
+      fillColor: '#d97706',
+      secondaryFillColor: '#2563eb',
+      borderWidth: 1,
+    }
+  }
+  if (drawing.tool === 'fibonacci') {
+    return {
+      borderColor: '#a16207',
+      fillColor: '#d97706',
+      secondaryFillColor: '#16a34a',
+      borderWidth: 1,
+    }
+  }
   if (drawing.tool === 'long_position' || drawing.tool === 'short_position') {
     return {
       borderColor: '#64748b',

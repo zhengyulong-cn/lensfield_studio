@@ -17,12 +17,14 @@ export type TwoPointDrawingTool =
   | 'arrow_down'
   | 'arrow_segment'
   | 'arrow_up'
+  | 'fibonacci'
   | 'long_position'
   | 'measure'
   | 'polyline'
   | 'rectangle'
   | 'segment'
   | 'short_position'
+  | 'target_line'
 
 export type TwoPointDrawing = {
   end: DrawingPoint
@@ -45,6 +47,8 @@ export type DrawingCoordinates = TwoPointDrawing & {
   startY: number
   upperY?: number
   pointCoordinates?: { x: number; y: number }[]
+  fibonacciCoordinates?: Record<number, number>
+  targetCoordinates?: Record<number, number>
 }
 
 export type DrawingRenderContext = {

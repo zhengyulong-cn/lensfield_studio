@@ -6,7 +6,6 @@ import {
   Cross2Icon,
   CursorArrowIcon,
   DownloadIcon,
-  LayersIcon,
   MinusIcon,
   RulerHorizontalIcon,
   SquareIcon,
@@ -16,6 +15,9 @@ import {
 } from '@radix-ui/react-icons'
 import ConfirmDialog from '../../ConfirmDialog'
 import PolylineIcon from '../../icons/PolylineIcon'
+import FibonacciIcon from '../../icons/FibonacciIcon'
+import TargetLineIcon from '../../icons/TargetLineIcon'
+import CrossPeriodIcon from '../../icons/CrossPeriodIcon'
 import { LongProfitLineIcon, ShortProfitLineIcon } from '../../icons/ProfitLineIcons'
 import { contractLabel } from '../watchlists'
 import { useDrawings } from './context'
@@ -46,6 +48,8 @@ const groups: {
       { id: 'measure', label: '测量', icon: RulerHorizontalIcon },
       { id: 'long_position', label: '多头盈亏线', icon: LongProfitLineIcon },
       { id: 'short_position', label: '空头盈亏线', icon: ShortProfitLineIcon },
+      { id: 'target_line', label: '度量目标线', icon: TargetLineIcon },
+      { id: 'fibonacci', label: '黄金分割线', icon: FibonacciIcon },
     ],
   },
 ]
@@ -149,8 +153,8 @@ export default function DrawingToolbar({
       ))}
       <div aria-hidden="true" className="my-0.5 h-px w-5 shrink-0 bg-slate-200" />
       <RailButton
-        label={selected ? '选中图形跨周期显示' : '新图形跨周期显示'}
-        icon={LayersIcon}
+        label="跨周期显示"
+        icon={CrossPeriodIcon}
         pressed={crossPeriod}
         onClick={() =>
           selected

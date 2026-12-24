@@ -7,6 +7,8 @@ import {
 } from './PositionMeasurementDrawingStrategy'
 import { rectangleDrawingStrategy } from './RectangleDrawingStrategy'
 import { segmentDrawingStrategy } from './SegmentDrawingStrategy'
+import { fibonacciDrawingStrategy } from './FibonacciDrawingStrategy'
+import { targetLineDrawingStrategy } from './TargetLineDrawingStrategy'
 import { polylineDrawingStrategy } from './PolylineDrawingStrategy'
 import type { TwoPointDrawingStrategy, TwoPointDrawingTool } from './types'
 
@@ -21,6 +23,8 @@ export class DrawingStrategyRegistry {
       arrowUpDrawingStrategy,
       arrowDownDrawingStrategy,
       rectangleDrawingStrategy,
+      fibonacciDrawingStrategy,
+      targetLineDrawingStrategy,
       longPositionDrawingStrategy,
       shortPositionDrawingStrategy,
       new MeasureDrawingStrategy(getMeasureBars),

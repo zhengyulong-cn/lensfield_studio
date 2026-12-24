@@ -7,11 +7,51 @@ import {
   drawDrawingLabels,
 } from '../src/components/chart-workspace/drawing/label.ts'
 import {
+  fibonacciPrice,
+  FIBONACCI_BANDS,
+  FIBONACCI_LEVELS,
+} from '../src/components/chart-workspace/drawing/fibonacci.ts'
+import {
+  targetPrice,
+  TARGET_BAND_COLORS,
+  TARGET_RATIOS,
+} from '../src/components/chart-workspace/drawing/targetLine.ts'
+import {
   coordinateAtLogical,
   logicalAtCoordinate,
   logicalAtTime,
   timeAtLogical,
 } from '../src/components/chart-workspace/drawing/timeMapping.ts'
+
+test('度量目标线按价差计算三个区域，支持上涨和下跌', () => {
+  assert.deepEqual(TARGET_RATIOS, [0, 1, 2, 3])
+  assert.equal(new Set(TARGET_BAND_COLORS).size, 3)
+  assert.deepEqual(
+    TARGET_RATIOS.map((ratio) => targetPrice(904, 907, ratio)),
+    [904, 907, 910, 913],
+  )
+  assert.deepEqual(
+    TARGET_RATIOS.map((ratio) => targetPrice(907, 904, ratio)),
+    [907, 904, 901, 898],
+  )
+})
+
+test('黄金分割按起点到终点计算价格，四个区域连续覆盖完整区间', () => {
+  assert.deepEqual(FIBONACCI_LEVELS, [0, 0.191, 0.382, 0.5, 0.618, 1])
+  assert.deepEqual(
+    FIBONACCI_BANDS.map(({ from, to }) => [from, to]),
+    [
+      [0, 0.382],
+      [0.382, 0.5],
+      [0.5, 0.618],
+      [0.618, 1],
+    ],
+  )
+  assert.equal(fibonacciPrice(100, 200, 0.382), 138.2)
+  assert.equal(fibonacciPrice(200, 100, 0.382), 161.8)
+  assert.equal(fibonacciPrice(200, 100, 0), 200)
+  assert.equal(fibonacciPrice(200, 100, 1), 100)
+})
 
 test('跨周期绘图在大周期 K 线之间保留位置', () => {
   const bars30 = [{ time: 1800 }, { time: 3600 }, { time: 5400 }]
