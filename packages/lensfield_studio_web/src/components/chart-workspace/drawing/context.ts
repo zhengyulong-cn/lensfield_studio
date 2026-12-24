@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { TwoPointDrawing, TwoPointDrawingTool } from './strategies/types'
+import type { DrawingSyncStatus } from './sync'
 
 export type StoredDrawing = TwoPointDrawing & {
   symbol: string
@@ -9,6 +10,9 @@ export type StoredDrawing = TwoPointDrawing & {
 
 export type DrawingState = {
   drawings: StoredDrawing[]
+  readySymbols: string[]
+  syncStatus: DrawingSyncStatus
+  syncMessage?: string
   tool: TwoPointDrawingTool | null
   selected: string | null
   crossPeriod: boolean

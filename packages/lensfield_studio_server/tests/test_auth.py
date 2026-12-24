@@ -168,6 +168,9 @@ class AuthTests(unittest.TestCase):
         with self.assertRaises(WebSocketDisconnect):
             with self.client.websocket_connect("/api/v1/futures/stream?exchange=DCE&contract=jm2705"):
                 self.fail("anonymous socket accepted")
+        with self.assertRaises(WebSocketDisconnect):
+            with self.client.websocket_connect("/api/v1/drawings/stream"):
+                self.fail("anonymous drawing socket accepted")
         result = self.login()
         cookie = f"__Host-lensfield={self.client.cookies['__Host-lensfield']}"
         with self.assertRaises(WebSocketDisconnect):

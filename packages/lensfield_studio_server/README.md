@@ -1,5 +1,9 @@
 # Lensfield Studio Server
 
+## 绘图
+
+服务启动时自动创建 `chart_drawings` 表，每个合约一行，`data` 为该合约所有周期的绘图 JSON 数组。独立的 `/api/v1/drawings/stream` WebSocket 使用工作台现有登录鉴权，支持按合约读取和保存快照，数据库提交后返回确认。备份数据库时一并备份该表。
+
 ## 交易记录与截图
 
 服务启动时自动创建缺失的表。交易账户存储在 `trade_accounts` 中，交易记录通过 `trade_records.account_id` 关联 `trade_accounts.id`。接口使用工作台的登录鉴权，部署配置见 `docs/单用户登录功能设计.md`。

@@ -27,6 +27,7 @@ export function useDrawing(
   blocked: boolean,
 ) {
   const state = useDrawings()
+  const drawingBlocked = blocked || !state.readySymbols.includes(symbol)
   const latest = useRef(state)
   useEffect(() => {
     latest.current = state
@@ -68,7 +69,7 @@ export function useDrawing(
       render()
     }
     const down = (event: PointerEvent) => {
-      if (blocked || event.button !== 0) return
+      if (drawingBlocked || event.button !== 0) return
       const position = coordinate(event)
       const point = primitive.pointAt(position.x, position.y)
       if (!point) return
@@ -113,7 +114,7 @@ export function useDrawing(
       container.setPointerCapture(event.pointerId)
     }
     const move = (event: PointerEvent) => {
-      if (blocked) return
+      if (drawingBlocked) return
       const position = coordinate(event)
       const current = latest.current
       if (dragRef.current) {
@@ -210,7 +211,7 @@ export function useDrawing(
       if (
         (event.key === 'Delete' || event.key === 'Backspace') &&
         latest.current.selected &&
-        !blocked &&
+        !drawingBlocked &&
         !(
           event.target instanceof HTMLElement &&
           (event.target.isContentEditable ||
@@ -250,7 +251,7 @@ export function useDrawing(
       if (seriesIsAttached()) series.detachPrimitive(primitive)
       primitiveRef.current = null
     }
-  }, [symbol, period, blocked, chartRef, seriesRef, containerRef, barsRef])
+  }, [symbol, period, drawingBlocked, chartRef, seriesRef, containerRef, barsRef])
 
   useEffect(() => {
     startRef.current = null

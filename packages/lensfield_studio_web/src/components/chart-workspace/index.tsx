@@ -9,6 +9,7 @@ import WatchlistContextMenu from './watchlist/WatchlistContextMenu'
 import WatchlistNameDialog from './watchlist/WatchlistNameDialog'
 import DrawingToolbar from './drawing/DrawingToolbar'
 import { DrawingProvider } from './drawing/state'
+import { useDrawings } from './drawing/context'
 import type { ChartMarketData, ContractData, OpportunityFeed, WatchlistData } from './types'
 import { layoutCounts } from './layout/layout'
 import type { LayoutAction, LayoutState } from './layout/layout'
@@ -44,7 +45,7 @@ export type ChartWorkspaceProps = {
 
 export default function ChartWorkspace(props: ChartWorkspaceProps) {
   return (
-    <DrawingProvider>
+    <DrawingProvider symbol={props.symbol}>
       <WorkspaceContent {...props} />
     </DrawingProvider>
   )
@@ -62,6 +63,7 @@ function WorkspaceContent({
   renderAlerts,
   review,
 }: ChartWorkspaceProps) {
+  const drawingState = useDrawings()
   const contracts = contractData.items
   const visiblePanels = layout.panels.slice(0, layoutCounts[layout.layout])
   const activePanel =
@@ -117,7 +119,10 @@ function WorkspaceContent({
         onIndicatorChange={(id, enabled) => onLayoutAction({ type: 'indicator', id, enabled })}
       />
       <div className="relative flex min-h-0 flex-1">
-        <DrawingToolbar symbol={symbol} disabled={replayMode !== 'off'} />
+        <DrawingToolbar
+          symbol={symbol}
+          disabled={replayMode !== 'off' || !drawingState.readySymbols.includes(symbol)}
+        />
         {symbol ? (
           <WatchlistContextMenu
             lists={lists}
@@ -172,6 +177,20 @@ function WorkspaceContent({
             }
           }}
         />
+        {symbol && drawingState.syncStatus !== 'saved' && (
+          <div
+            role="status"
+            className="pointer-events-none absolute bottom-2 left-10 z-20 rounded-md border border-slate-200 bg-white/95 px-2 py-1 text-xs text-slate-500 shadow-sm"
+          >
+            {drawingState.syncStatus === 'error'
+              ? (drawingState.syncMessage ?? '绘图同步失败')
+              : drawingState.syncStatus === 'offline'
+                ? '绘图连接已断开，正在重连'
+                : drawingState.syncStatus === 'saving'
+                  ? '绘图保存中…'
+                  : '正在加载绘图…'}
+          </div>
+        )}
       </div>
       {watchlists.error && (
         <p role="alert" className="bg-red-50 px-4 py-2 text-sm text-red-700">
