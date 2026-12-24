@@ -1,9 +1,14 @@
 import { Spinner } from '@radix-ui/themes'
 import ChartWorkspace from '../components/chart-workspace'
 import { useMemo, useReducer, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import type { ChartMarketData, WatchlistData } from '../components/chart-workspace/types'
-import { firstWatchlistSymbol } from '../components/chart-workspace/watchlists'
+import {
+  contractKey,
+  contractRef,
+  firstWatchlistSymbol,
+} from '../components/chart-workspace/watchlists'
 import { useChartMarketData } from '../features/chart-data/useChartMarketData'
 import { useContracts, useWatchlists } from '../features/chart-data/workspaceData'
 import { opportunityFeed } from '../features/chart-data/opportunityFeed'
@@ -41,7 +46,12 @@ export default function Charts() {
 }
 
 function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
-  const [symbol, setSymbol] = useState(() => firstWatchlistSymbol(watchlists.lists))
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlExchange = searchParams.get('exchange')?.trim()
+  const urlContract = searchParams.get('contract')?.trim()
+  const urlSymbol =
+    urlExchange && urlContract ? contractKey({ exchange: urlExchange, contract: urlContract }) : ''
+  const symbol = urlSymbol || firstWatchlistSymbol(watchlists.lists)
   const [layout, dispatchLayout] = useReducer(reduceLayout, initialLayoutState)
   const [trade, setTrade] = useState<Trade>()
   const exitReview = () => setTrade(undefined)
@@ -102,9 +112,18 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
     10800: { ...market180, priceLines: lines },
   }
   const activeMarket = markets[layout.panels[layout.activeId].period]
+  function updateContractUrl(value: string) {
+    const ref = contractRef(value)
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.set('exchange', ref.exchange)
+      next.set('contract', ref.contract)
+      return next
+    })
+  }
   function selectContract(value: string) {
     exitReview()
-    setSymbol(value)
+    updateContractUrl(value)
   }
   return (
     <ChartWorkspace
@@ -133,7 +152,7 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
             onClose={close}
             onClear={exitReview}
             onSelect={(value, record) => {
-              setSymbol(value)
+              updateContractUrl(value)
               setTrade(record)
             }}
           />

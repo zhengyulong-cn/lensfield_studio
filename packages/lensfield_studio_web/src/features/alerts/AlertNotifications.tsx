@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { BellIcon, Cross2Icon } from '@radix-ui/react-icons'
 import { IconButton } from '@radix-ui/themes'
@@ -7,6 +8,7 @@ import { logsKey, rulesKey, source, stamp, type AlertLog } from './model'
 import { playAlert, releaseAudio, unlockAudio } from './sound'
 
 export default function AlertNotifications() {
+  const navigate = useNavigate()
   const client = useQueryClient()
   const [alerts, setAlerts] = useState<AlertLog[]>([])
   useEffect(() => {
@@ -55,7 +57,7 @@ export default function AlertNotifications() {
   return (
     <div
       aria-label="预警通知"
-      className="fixed right-3 bottom-3 z-[1000] flex max-h-[80dvh] w-[min(22rem,calc(100vw-1.5rem))] flex-col gap-2 overflow-auto overscroll-contain p-1"
+      className="fixed right-3 bottom-3 z-1000 flex max-h-[80dvh] w-[min(22rem,calc(100vw-1.5rem))] flex-col gap-2 overflow-auto overscroll-contain p-1"
     >
       {alerts.map((alert) => (
         <article
@@ -65,9 +67,22 @@ export default function AlertNotifications() {
         >
           <div className="flex items-center gap-2">
             <BellIcon className="text-amber-600" />
-            <strong>
+            <button
+              type="button"
+              className="truncate text-left font-semibold text-slate-900 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 cursor-pointer"
+              title="跳转到合约图表"
+              onClick={() =>
+                navigate(
+                  '/charts?' +
+                    new URLSearchParams({
+                      exchange: alert.exchange,
+                      contract: alert.contract,
+                    }).toString(),
+                )
+              }
+            >
               {alert.exchange}.{alert.contract}
-            </strong>
+            </button>
             <span className="text-xs text-slate-500">
               {source(alert.kind)} #{alert.rule_id}
             </span>
