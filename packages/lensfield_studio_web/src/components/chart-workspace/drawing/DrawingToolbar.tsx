@@ -1,9 +1,7 @@
-import { useState } from 'react'
+import { useState, type ComponentProps, type ComponentType } from 'react'
 import { Button, Dialog, IconButton, Tooltip } from '@radix-ui/themes'
 import {
-  ArrowDownIcon,
   ArrowTopRightIcon,
-  ArrowUpIcon,
   ClipboardCopyIcon,
   Cross2Icon,
   CursorArrowIcon,
@@ -13,25 +11,32 @@ import {
   RulerHorizontalIcon,
   SquareIcon,
   TrashIcon,
-  TriangleDownIcon,
-  TriangleUpIcon,
+  ThickArrowUpIcon,
+  ThickArrowDownIcon,
 } from '@radix-ui/react-icons'
 import ConfirmDialog from '../../ConfirmDialog'
+import PolylineIcon from '../../icons/PolylineIcon'
+import { LongProfitLineIcon, ShortProfitLineIcon } from '../../icons/ProfitLineIcons'
 import { contractLabel } from '../watchlists'
 import { useDrawings } from './context'
 import type { TwoPointDrawingTool } from './strategies/types'
 
 const groups: {
   label: string
-  tools: { id: TwoPointDrawingTool; label: string; icon: typeof MinusIcon }[]
+  tools: {
+    id: TwoPointDrawingTool
+    label: string
+    icon: ComponentType<ComponentProps<typeof MinusIcon>>
+  }[]
 }[] = [
   {
     label: '线条和标记',
     tools: [
       { id: 'segment', label: '线段', icon: MinusIcon },
+      { id: 'polyline', label: '折线', icon: PolylineIcon },
       { id: 'arrow_segment', label: '箭头线段', icon: ArrowTopRightIcon },
-      { id: 'arrow_up', label: '向上箭头', icon: ArrowUpIcon },
-      { id: 'arrow_down', label: '向下箭头', icon: ArrowDownIcon },
+      { id: 'arrow_up', label: '向上箭头', icon: ThickArrowUpIcon },
+      { id: 'arrow_down', label: '向下箭头', icon: ThickArrowDownIcon },
     ],
   },
   {
@@ -39,8 +44,8 @@ const groups: {
     tools: [
       { id: 'rectangle', label: '矩形', icon: SquareIcon },
       { id: 'measure', label: '测量', icon: RulerHorizontalIcon },
-      { id: 'long_position', label: '多头仓位测量', icon: TriangleUpIcon },
-      { id: 'short_position', label: '空头仓位测量', icon: TriangleDownIcon },
+      { id: 'long_position', label: '多头盈亏线', icon: LongProfitLineIcon },
+      { id: 'short_position', label: '空头盈亏线', icon: ShortProfitLineIcon },
     ],
   },
 ]
@@ -53,7 +58,7 @@ function RailButton({
   onClick,
 }: {
   label: string
-  icon: typeof MinusIcon
+  icon: ComponentType<ComponentProps<typeof MinusIcon>>
   pressed?: boolean
   disabled?: boolean
   onClick: () => void

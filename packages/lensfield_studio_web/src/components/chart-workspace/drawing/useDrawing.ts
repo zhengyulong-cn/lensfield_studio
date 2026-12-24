@@ -33,6 +33,7 @@ export function useDrawing(
   }, [state])
   const primitiveRef = useRef<DrawingPrimitive | null>(null)
   const startRef = useRef<DrawingPoint | null>(null)
+  const pointsRef = useRef<DrawingPoint[]>([])
   const previewRef = useRef<TwoPointDrawing | undefined>(undefined)
   const dragRef = useRef<Drag | null>(null)
 
@@ -61,6 +62,7 @@ export function useDrawing(
     }
     const reset = () => {
       startRef.current = null
+      pointsRef.current = []
       previewRef.current = undefined
       dragRef.current = null
       render()
@@ -73,7 +75,14 @@ export function useDrawing(
       const current = latest.current
       if (current.tool) {
         stop(event)
-        if (!startRef.current) {
+        if (current.tool === 'polyline') {
+          pointsRef.current = [...pointsRef.current, point]
+          previewRef.current = {
+            ...primitive.create('polyline', 'preview', pointsRef.current[0], point),
+            points: pointsRef.current,
+          }
+          render()
+        } else if (!startRef.current) {
           if (current.tool === 'arrow_up' || current.tool === 'arrow_down') {
             const item = primitive.create(current.tool, crypto.randomUUID(), point, point)
             current.add({ ...item, symbol, period, crossPeriod: current.crossPeriod })
@@ -125,7 +134,13 @@ export function useDrawing(
       } else if (current.tool) {
         container.style.cursor = 'crosshair'
         const point = primitive.pointAt(position.x, position.y)
-        if (point && startRef.current) {
+        if (point && current.tool === 'polyline' && pointsRef.current.length) {
+          previewRef.current = {
+            ...primitive.create('polyline', 'preview', pointsRef.current[0], point),
+            points: [...pointsRef.current, point],
+          }
+          render()
+        } else if (point && startRef.current) {
           previewRef.current = primitive.create(current.tool, 'preview', startRef.current, point)
           render()
         }
@@ -143,6 +158,7 @@ export function useDrawing(
           start: preview.start,
           end: preview.end,
           positionLevels: preview.positionLevels,
+          points: preview.points,
         })
       if (container.hasPointerCapture(event.pointerId))
         container.releasePointerCapture(event.pointerId)
@@ -160,6 +176,31 @@ export function useDrawing(
         reset()
         latest.current.setTool(null)
       }
+    }
+    const doubleClick = (event: MouseEvent) => {
+      if (latest.current.tool !== 'polyline') return
+      stop(event)
+      const points = pointsRef.current
+      if (points.length < 2) return
+      const completed = [...points.slice(0, -2), points[points.length - 1]]
+      if (completed.length < 2) {
+        pointsRef.current = completed
+        return
+      }
+      const item = {
+        ...primitive.create(
+          'polyline',
+          crypto.randomUUID(),
+          completed[0],
+          completed[completed.length - 1],
+        ),
+        points: completed,
+      }
+      const current = latest.current
+      current.add({ ...item, symbol, period, crossPeriod: current.crossPeriod })
+      current.setSelected(item.id)
+      current.setTool(null)
+      reset()
     }
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && (latest.current.tool || dragRef.current)) {
@@ -190,6 +231,7 @@ export function useDrawing(
     container.addEventListener('pointerup', up, true)
     container.addEventListener('pointercancel', cancel, true)
     container.addEventListener('contextmenu', contextMenu, true)
+    container.addEventListener('dblclick', doubleClick, true)
     window.addEventListener('keydown', key)
     render()
     return () => {
@@ -198,9 +240,11 @@ export function useDrawing(
       container.removeEventListener('pointerup', up, true)
       container.removeEventListener('pointercancel', cancel, true)
       container.removeEventListener('contextmenu', contextMenu, true)
+      container.removeEventListener('dblclick', doubleClick, true)
       window.removeEventListener('keydown', key)
       container.style.cursor = ''
       startRef.current = null
+      pointsRef.current = []
       previewRef.current = undefined
       dragRef.current = null
       if (seriesIsAttached()) series.detachPrimitive(primitive)
@@ -210,6 +254,7 @@ export function useDrawing(
 
   useEffect(() => {
     startRef.current = null
+    pointsRef.current = []
     previewRef.current = undefined
   }, [state.tool, symbol, period])
 

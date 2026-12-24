@@ -84,16 +84,33 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
       item.positionLevels && this.series.priceToCoordinate(item.positionLevels.lowerPrice)
     const upperY =
       item.positionLevels && this.series.priceToCoordinate(item.positionLevels.upperPrice)
+    const pointCoordinates = item.points?.map((point) => {
+      const index = logicalAtTime(this.getBars(), point.time, this.period)
+      if (index === null) return undefined
+      const x = this.chart!.timeScale().logicalToCoordinate(index as Logical)
+      const y = this.series!.priceToCoordinate(point.price)
+      return x === null || y === null ? undefined : { x, y }
+    })
     if (
       startX === null ||
       endX === null ||
       startY === null ||
       endY === null ||
       lowerY === null ||
-      upperY === null
+      upperY === null ||
+      pointCoordinates?.some((point) => !point)
     )
       return undefined
-    return { ...item, startX, endX, startY, endY, lowerY, upperY }
+    return {
+      ...item,
+      startX,
+      endX,
+      startY,
+      endY,
+      lowerY,
+      upperY,
+      pointCoordinates: pointCoordinates as { x: number; y: number }[] | undefined,
+    }
   }
 
   set(items: TwoPointDrawing[], selected: string | null, preview?: TwoPointDrawing) {

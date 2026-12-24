@@ -18,6 +18,7 @@ export type TwoPointDrawingTool =
   | 'arrow_up'
   | 'long_position'
   | 'measure'
+  | 'polyline'
   | 'rectangle'
   | 'segment'
   | 'short_position'
@@ -30,6 +31,7 @@ export type TwoPointDrawing = {
     lowerPrice: number
     upperPrice: number
   }
+  points?: DrawingPoint[]
   start: DrawingPoint
   tool: TwoPointDrawingTool
 }
@@ -41,6 +43,7 @@ export type DrawingCoordinates = TwoPointDrawing & {
   startX: number
   startY: number
   upperY?: number
+  pointCoordinates?: { x: number; y: number }[]
 }
 
 export type DrawingRenderContext = {
@@ -51,6 +54,7 @@ export type DrawingRenderContext = {
 
 export type DrawingHitPart =
   | 'body'
+  | `point:${number}`
   | 'bottom'
   | 'bottom_left'
   | 'bottom_right'

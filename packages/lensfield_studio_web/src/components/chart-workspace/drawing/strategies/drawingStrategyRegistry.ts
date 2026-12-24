@@ -7,6 +7,7 @@ import {
 } from './PositionMeasurementDrawingStrategy'
 import { rectangleDrawingStrategy } from './RectangleDrawingStrategy'
 import { segmentDrawingStrategy } from './SegmentDrawingStrategy'
+import { polylineDrawingStrategy } from './PolylineDrawingStrategy'
 import type { TwoPointDrawingStrategy, TwoPointDrawingTool } from './types'
 
 export class DrawingStrategyRegistry {
@@ -15,6 +16,7 @@ export class DrawingStrategyRegistry {
   constructor(getMeasureBars: () => MeasureBar[]) {
     const strategies: TwoPointDrawingStrategy[] = [
       segmentDrawingStrategy,
+      polylineDrawingStrategy,
       arrowSegmentDrawingStrategy,
       arrowUpDrawingStrategy,
       arrowDownDrawingStrategy,
