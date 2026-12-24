@@ -4,7 +4,6 @@ import type {
   IPrimitivePaneView,
   ISeriesApi,
   ISeriesPrimitive,
-  Logical,
   SeriesAttachedParameter,
   Time,
 } from 'lightweight-charts'
@@ -16,7 +15,12 @@ import type {
   TwoPointDrawing,
 } from './strategies/types'
 import type { KlineChartData } from '../chart'
-import { logicalAtTime, timeAtLogical } from './timeMapping'
+import {
+  coordinateAtLogical,
+  logicalAtCoordinate,
+  logicalAtTime,
+  timeAtLogical,
+} from './timeMapping'
 import { resolveStyle } from './styles'
 
 export class DrawingPrimitive implements ISeriesPrimitive<Time> {
@@ -64,7 +68,7 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
       y >= this.chart.paneSize(0).height
     )
       return undefined
-    const logical = this.chart.timeScale().coordinateToLogical(x)
+    const logical = logicalAtCoordinate(this.chart.timeScale(), x)
     const price = this.series.coordinateToPrice(y)
     if (logical === null || price === null) return undefined
     const time = timeAtLogical(this.getBars(), logical, this.period)
@@ -76,8 +80,8 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
     const startIndex = logicalAtTime(this.getBars(), item.start.time, this.period)
     const endIndex = logicalAtTime(this.getBars(), item.end.time, this.period)
     if (startIndex === null || endIndex === null) return undefined
-    const startX = this.chart.timeScale().logicalToCoordinate(startIndex as Logical)
-    const endX = this.chart.timeScale().logicalToCoordinate(endIndex as Logical)
+    const startX = coordinateAtLogical(this.chart.timeScale(), startIndex)
+    const endX = coordinateAtLogical(this.chart.timeScale(), endIndex)
     const startY = this.series.priceToCoordinate(item.start.price)
     const endY = this.series.priceToCoordinate(item.end.price)
     const lowerY =
@@ -87,7 +91,7 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
     const pointCoordinates = item.points?.map((point) => {
       const index = logicalAtTime(this.getBars(), point.time, this.period)
       if (index === null) return undefined
-      const x = this.chart!.timeScale().logicalToCoordinate(index as Logical)
+      const x = coordinateAtLogical(this.chart!.timeScale(), index)
       const y = this.series!.priceToCoordinate(point.price)
       return x === null || y === null ? undefined : { x, y }
     })

@@ -3,9 +3,31 @@ import { test } from 'node:test'
 import { visibleDrawings } from '../src/components/chart-workspace/drawing/context.ts'
 import { fillWithOpacity, resolveStyle } from '../src/components/chart-workspace/drawing/styles.ts'
 import {
+  coordinateAtLogical,
+  logicalAtCoordinate,
   logicalAtTime,
   timeAtLogical,
 } from '../src/components/chart-workspace/drawing/timeMapping.ts'
+
+test('跨周期绘图在大周期 K 线之间保留位置', () => {
+  const bars30 = [{ time: 1800 }, { time: 3600 }, { time: 5400 }]
+  const scale = {
+    logicalToCoordinate: (index) => (Number.isInteger(index) ? 100 + index * 30 : 0),
+    coordinateToLogical: (coordinate) => Math.ceil((coordinate - 100) / 30),
+  }
+  const fiveMinutePoints = [2100, 2700, 3300]
+  const coordinates = fiveMinutePoints.map((time) =>
+    coordinateAtLogical(scale, logicalAtTime(bars30, time, 1800)),
+  )
+  assert.deepEqual(coordinates, [105, 115, 125])
+  for (let index = 0; index < coordinates.length; index++) {
+    const logical = logicalAtCoordinate(scale, coordinates[index])
+    assert.equal(timeAtLogical(bars30, logical, 1800), fiveMinutePoints[index])
+  }
+  assert.equal(coordinateAtLogical(scale, 1), 130)
+  assert.equal(coordinateAtLogical(scale, -0.5), 85)
+  assert.equal(logicalAtCoordinate(scale, 85), -0.5)
+})
 
 test('绘图按合约和周期过滤，跨周期图形在其他周期可见', () => {
   const local = { id: 'local', symbol: 'jm', period: 300, crossPeriod: false }

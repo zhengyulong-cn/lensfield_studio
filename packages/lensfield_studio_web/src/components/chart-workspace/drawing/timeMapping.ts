@@ -1,6 +1,25 @@
-import type { Time } from 'lightweight-charts'
+import type { ITimeScaleApi, Logical, Time } from 'lightweight-charts'
 
 type Bar = { time: Time }
+
+export function coordinateAtLogical(scale: ITimeScaleApi<Time>, logical: number): number | null {
+  if (!Number.isFinite(logical)) return null
+  const index = Math.floor(logical)
+  const start = scale.logicalToCoordinate(index as Logical)
+  if (start === null || logical === index) return start
+  const end = scale.logicalToCoordinate((index + 1) as Logical)
+  return end === null ? null : start + (end - start) * (logical - index)
+}
+
+export function logicalAtCoordinate(scale: ITimeScaleApi<Time>, coordinate: number): number | null {
+  if (!Number.isFinite(coordinate)) return null
+  const index = scale.coordinateToLogical(coordinate)
+  if (index === null) return null
+  const start = scale.logicalToCoordinate(index)
+  const end = scale.logicalToCoordinate((index + 1) as Logical)
+  if (start === null || end === null || start === end) return null
+  return index + (coordinate - start) / (end - start)
+}
 
 function seconds(time: Time): number {
   if (typeof time === 'number') return time
