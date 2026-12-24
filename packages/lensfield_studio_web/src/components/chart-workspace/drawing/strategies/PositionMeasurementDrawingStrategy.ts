@@ -1,5 +1,6 @@
 import { DrawingStrategy } from './DrawingStrategy'
 import { fillWithOpacity, resolveStyle } from '../styles'
+import { drawDrawingLabel } from '../label'
 import type {
   DrawingCoordinates,
   DrawingDragContext,
@@ -10,27 +11,6 @@ import type {
 
 const formatPrice = (value: number) => value.toFixed(2)
 const formatPercent = (value: number) => `${value.toFixed(2)}%`
-
-const drawLabel = (
-  context: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  color: string,
-) => {
-  context.save()
-  context.font = '12px sans-serif'
-  const width = context.measureText(text).width + 10
-  context.fillStyle = color
-  context.beginPath()
-  context.roundRect(x - width / 2, y - 10, width, 20, 3)
-  context.fill()
-  context.fillStyle = '#ffffff'
-  context.textAlign = 'center'
-  context.textBaseline = 'middle'
-  context.fillText(text, x, y)
-  context.restore()
-}
 
 export class PositionMeasurementDrawingStrategy extends DrawingStrategy {
   readonly tool: 'long_position' | 'short_position'
@@ -50,10 +30,8 @@ export class PositionMeasurementDrawingStrategy extends DrawingStrategy {
     }
   }
 
-  draw(
-    drawing: DrawingCoordinates,
-    { context, horizontalPixelRatio, verticalPixelRatio }: DrawingRenderContext,
-  ) {
+  draw(drawing: DrawingCoordinates, renderContext: DrawingRenderContext) {
+    const { context, horizontalPixelRatio, verticalPixelRatio } = renderContext
     const { lowerPrice, upperPrice } = this.getLevels(drawing)
     const style = resolveStyle(drawing)
     const isLong = this.tool === 'long_position'
@@ -69,9 +47,9 @@ export class PositionMeasurementDrawingStrategy extends DrawingStrategy {
     const targetY = isLong ? upperY : lowerY
     const stopY = isLong ? lowerY : upperY
     context.save()
-    context.fillStyle = fillWithOpacity(style.fillColor, 0.22)
+    context.fillStyle = fillWithOpacity(style.fillColor, 0.13)
     context.fillRect(left, Math.min(entryY, targetY), width, Math.abs(targetY - entryY))
-    context.fillStyle = fillWithOpacity(style.secondaryFillColor, 0.22)
+    context.fillStyle = fillWithOpacity(style.secondaryFillColor, 0.13)
     context.fillRect(left, Math.min(entryY, stopY), width, Math.abs(stopY - entryY))
     context.lineWidth = style.borderWidth * verticalPixelRatio
     context.strokeStyle = style.borderColor
@@ -83,28 +61,33 @@ export class PositionMeasurementDrawingStrategy extends DrawingStrategy {
     }
     context.restore()
     const ratio = Math.abs(targetPrice - entryPrice) / Math.abs(entryPrice - stopPrice)
-    const labelX = left + width / 2
-    drawLabel(
-      context,
-      `止盈价 ${formatPrice(targetPrice)} (${formatPercent((Math.abs(targetPrice - entryPrice) / entryPrice) * 100)})`,
-      labelX,
-      targetY - 14 * verticalPixelRatio,
-      '#16a34a',
-    )
-    drawLabel(
-      context,
-      `开仓价 ${formatPrice(entryPrice)} 风险回报比 ${ratio.toFixed(2)}`,
-      labelX,
-      entryY,
-      '#ca8a04',
-    )
-    drawLabel(
-      context,
-      `止损价 ${formatPrice(stopPrice)} (${formatPercent((Math.abs(stopPrice - entryPrice) / entryPrice) * 100)})`,
-      labelX,
-      stopY + 14 * verticalPixelRatio,
-      '#dc2626',
-    )
+    const labelX =
+      (Math.min(drawing.startX, drawing.endX) + Math.max(drawing.startX, drawing.endX)) / 2
+    const targetAbove = targetY < entryY
+    drawDrawingLabel(renderContext, {
+      lines: [
+        `止盈 ${formatPrice(targetPrice)}  ·  ${formatPercent((Math.abs(targetPrice - entryPrice) / entryPrice) * 100)}`,
+      ],
+      x: labelX,
+      y: targetY / verticalPixelRatio + (targetAbove ? -6 : 6),
+      accent: style.fillColor,
+      anchor: targetAbove ? 'bottom' : 'top',
+    })
+    drawDrawingLabel(renderContext, {
+      lines: [`开仓 ${formatPrice(entryPrice)}  ·  风险回报比 ${ratio.toFixed(2)}`],
+      x: labelX,
+      y: entryY / verticalPixelRatio,
+      accent: style.borderColor,
+    })
+    drawDrawingLabel(renderContext, {
+      lines: [
+        `止损 ${formatPrice(stopPrice)}  ·  ${formatPercent((Math.abs(stopPrice - entryPrice) / entryPrice) * 100)}`,
+      ],
+      x: labelX,
+      y: stopY / verticalPixelRatio + (targetAbove ? 6 : -6),
+      accent: style.secondaryFillColor,
+      anchor: targetAbove ? 'top' : 'bottom',
+    })
   }
 
   drawSelection(

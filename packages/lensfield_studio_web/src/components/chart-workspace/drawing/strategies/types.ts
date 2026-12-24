@@ -1,4 +1,5 @@
 import type { Time } from 'lightweight-charts'
+import type { DrawingLabel } from '../label'
 
 export type DrawingPoint = {
   price: number
@@ -50,6 +51,7 @@ export type DrawingRenderContext = {
   context: CanvasRenderingContext2D
   horizontalPixelRatio: number
   verticalPixelRatio: number
+  labels?: DrawingLabel[]
 }
 
 export type DrawingHitPart =

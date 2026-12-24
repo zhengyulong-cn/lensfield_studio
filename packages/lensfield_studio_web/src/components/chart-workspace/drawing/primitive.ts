@@ -22,6 +22,7 @@ import {
   timeAtLogical,
 } from './timeMapping'
 import { resolveStyle } from './styles'
+import { drawDrawingLabels, type DrawingLabel } from './label'
 
 export class DrawingPrimitive implements ISeriesPrimitive<Time> {
   private chart?: IChartApi
@@ -175,6 +176,7 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
           draw: (target) =>
             target.useBitmapCoordinateSpace((scope) => {
               const { context, horizontalPixelRatio, verticalPixelRatio } = scope
+              const labels: DrawingLabel[] = []
               for (const drawing of this.coordinates) {
                 const strategy = this.registry.get(drawing.tool)
                 if (!strategy) continue
@@ -183,7 +185,21 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
                 context.strokeStyle = style.borderColor
                 context.fillStyle = style.borderColor
                 context.lineWidth = style.borderWidth * verticalPixelRatio
-                strategy.draw(drawing, { context, horizontalPixelRatio, verticalPixelRatio })
+                context.lineCap = 'round'
+                context.lineJoin = 'round'
+                const drawingLabels: DrawingLabel[] = []
+                strategy.draw(drawing, {
+                  context,
+                  horizontalPixelRatio,
+                  verticalPixelRatio,
+                  labels: drawingLabels,
+                })
+                labels.push(
+                  ...drawingLabels.map((label) => ({
+                    ...label,
+                    priority: drawing.id === this.selected,
+                  })),
+                )
                 if (drawing.id === this.selected)
                   strategy.drawSelection?.(drawing, {
                     context,
@@ -192,6 +208,7 @@ export class DrawingPrimitive implements ISeriesPrimitive<Time> {
                   })
                 context.restore()
               }
+              drawDrawingLabels({ context, horizontalPixelRatio, verticalPixelRatio }, labels)
             }),
         }),
       },

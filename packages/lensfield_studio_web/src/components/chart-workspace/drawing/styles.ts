@@ -3,7 +3,7 @@ import type { DrawingStyle, TwoPointDrawing } from './strategies/types'
 export function defaultStyle(drawing: TwoPointDrawing): Required<DrawingStyle> {
   if (drawing.tool === 'long_position' || drawing.tool === 'short_position') {
     return {
-      borderColor: '#eab308',
+      borderColor: '#64748b',
       fillColor: '#dc2626',
       secondaryFillColor: '#16a34a',
       borderWidth: 1,

@@ -3,6 +3,10 @@ import { test } from 'node:test'
 import { visibleDrawings } from '../src/components/chart-workspace/drawing/context.ts'
 import { fillWithOpacity, resolveStyle } from '../src/components/chart-workspace/drawing/styles.ts'
 import {
+  drawDrawingLabel,
+  drawDrawingLabels,
+} from '../src/components/chart-workspace/drawing/label.ts'
+import {
   coordinateAtLogical,
   logicalAtCoordinate,
   logicalAtTime,
@@ -75,4 +79,53 @@ test('图形样式保持默认颜色，单项修改不会覆盖其余样式', ()
   assert.equal(resolveStyle(position).fillColor, '#dc2626')
   assert.equal(resolveStyle(position).secondaryFillColor, '#123456')
   assert.equal(fillWithOpacity('#123456', 0.1), '#1234561a')
+})
+
+test('绘图标签适配不同像素比并保持在画布内', () => {
+  const rectangles = []
+  const texts = []
+  const scales = []
+  const context = {
+    canvas: { width: 600, height: 400 },
+    save() {},
+    restore() {},
+    scale: (...value) => scales.push(value),
+    measureText: (text) => ({ width: text.length * 10 }),
+    beginPath() {},
+    roundRect: (...value) => rectangles.push(value),
+    fill() {},
+    stroke() {},
+    fillText: (...value) => texts.push(value),
+  }
+  drawDrawingLabel(
+    { context, horizontalPixelRatio: 2, verticalPixelRatio: 1.5 },
+    { lines: ['止盈 100.00'], x: 295, y: 30, accent: '#dc2626', anchor: 'bottom' },
+  )
+  assert.deepEqual(scales[0], [2, 1.5])
+  assert.match(context.font, /12px/)
+  const [left, top, width] = rectangles[0]
+  assert.ok(left >= 0 && left + width <= 300)
+  assert.ok(top >= 0)
+  assert.equal(texts[0][0], '止盈 100.00')
+})
+
+test('绘图标签冲突时优先显示选中图形，并跳过画面外标签', () => {
+  const texts = []
+  const context = {
+    canvas: { width: 140, height: 80 },
+    save() {},
+    restore() {},
+    scale() {},
+    measureText: (text) => ({ width: text.length * 30 }),
+    beginPath() {},
+    roundRect() {},
+    fill() {},
+    fillText: (text) => texts.push(text),
+  }
+  drawDrawingLabels({ context, horizontalPixelRatio: 1, verticalPixelRatio: 1 }, [
+    { lines: ['旧标签'], x: 70, y: 40, accent: '#111111' },
+    { lines: ['选中'], x: 70, y: 40, accent: '#111111', priority: true },
+    { lines: ['画外'], x: 200, y: 40, accent: '#111111' },
+  ])
+  assert.deepEqual(texts, ['选中'])
 })

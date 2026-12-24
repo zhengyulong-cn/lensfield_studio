@@ -2,6 +2,7 @@ import type { Time } from 'lightweight-charts'
 
 import { DrawingStrategy } from './DrawingStrategy'
 import { fillWithOpacity, resolveStyle } from '../styles'
+import { drawDrawingLabel } from '../label'
 import type {
   DrawingCoordinates,
   DrawingDragContext,
@@ -18,33 +19,6 @@ export type MeasureBar = {
   volume: number
 }
 
-const drawLabel = (
-  context: CanvasRenderingContext2D,
-  lines: string[],
-  x: number,
-  y: number,
-  color: string,
-  ratio: number,
-) => {
-  context.save()
-  context.font = `${12 * ratio}px sans-serif`
-  context.textAlign = 'center'
-  context.textBaseline = 'middle'
-  const lineHeight = 16 * ratio
-  const padding = 4 * ratio
-  const width = Math.max(...lines.map((line) => context.measureText(line).width)) + padding * 2
-  const height = lines.length * lineHeight + padding * 2
-  context.fillStyle = color
-  context.beginPath()
-  context.roundRect(x - width / 2, y - height / 2, width, height, 5 * ratio)
-  context.fill()
-  context.fillStyle = '#ffffff'
-  lines.forEach((line, index) =>
-    context.fillText(line, x, y - ((lines.length - 1) * lineHeight) / 2 + index * lineHeight),
-  )
-  context.restore()
-}
-
 export class MeasureDrawingStrategy extends DrawingStrategy {
   readonly tool = 'measure' as const
   private readonly getBars: () => MeasureBar[]
@@ -54,10 +28,8 @@ export class MeasureDrawingStrategy extends DrawingStrategy {
     this.getBars = getBars
   }
 
-  draw(
-    drawing: DrawingCoordinates,
-    { context, horizontalPixelRatio, verticalPixelRatio }: DrawingRenderContext,
-  ) {
+  draw(drawing: DrawingCoordinates, renderContext: DrawingRenderContext) {
+    const { context, horizontalPixelRatio, verticalPixelRatio } = renderContext
     const { left, right, top, bottom } = this.bounds(drawing)
     const isUp = drawing.end.price >= drawing.start.price
     const style = resolveStyle(drawing)
@@ -70,7 +42,7 @@ export class MeasureDrawingStrategy extends DrawingStrategy {
     const horizontalDirection = Math.sign(endX - startX) || 1
     const verticalDirection = Math.sign(endY - startY) || -1
     context.save()
-    context.fillStyle = fillWithOpacity(style.fillColor, 0.22)
+    context.fillStyle = fillWithOpacity(style.fillColor, 0.12)
     context.fillRect(
       left * horizontalPixelRatio,
       top * verticalPixelRatio,
@@ -106,33 +78,29 @@ export class MeasureDrawingStrategy extends DrawingStrategy {
       stats.first && stats.last
         ? Math.round((Number(stats.last.time) - Number(stats.first.time)) / 60)
         : 0
-    const centerX = ((left + right) / 2) * horizontalPixelRatio
-    const priceLabelY = (isUp ? top - 30 : bottom + 30) * verticalPixelRatio
-    const detailLabelY = (isUp ? bottom + 30 : top - 30) * verticalPixelRatio
-    drawLabel(
-      context,
-      [
+    const centerX = (left + right) / 2
+    drawDrawingLabel(renderContext, {
+      lines: [
         `${change.toFixed(2)} (${percent.toFixed(2)}%)`,
-        `${stats.length} K线, ${minutes} 分钟`,
+        `${stats.length} 根 K 线 · ${minutes} 分钟`,
         `Vol ${(stats.volume / 10000).toFixed(2)}万`,
       ],
-      centerX,
-      priceLabelY,
-      color,
-      horizontalPixelRatio,
-    )
-    drawLabel(
-      context,
-      [
-        `均价: ${stats.average.toFixed(2)}    阳根: ${stats.up}`,
-        `最高: ${stats.high.toFixed(2)}    阴根: ${stats.down}`,
-        `最低: ${stats.low.toFixed(2)}    平线: ${stats.flat}`,
+      x: centerX,
+      y: isUp ? top - 6 : bottom + 6,
+      accent: color,
+      anchor: isUp ? 'bottom' : 'top',
+    })
+    drawDrawingLabel(renderContext, {
+      lines: [
+        `均价 ${stats.average.toFixed(2)}    阳线 ${stats.up}`,
+        `最高 ${stats.high.toFixed(2)}    阴线 ${stats.down}`,
+        `最低 ${stats.low.toFixed(2)}    平线 ${stats.flat}`,
       ],
-      centerX,
-      detailLabelY,
-      color,
-      horizontalPixelRatio,
-    )
+      x: centerX,
+      y: isUp ? bottom + 6 : top - 6,
+      accent: color,
+      anchor: isUp ? 'top' : 'bottom',
+    })
   }
 
   drawSelection(
