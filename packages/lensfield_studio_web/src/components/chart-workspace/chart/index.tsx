@@ -20,11 +20,15 @@ import DevelopingStructureStatus from './indicators/segment/DevelopingStructureS
 import { createCrosshairSync, type CrosshairSync } from '../layout/crosshair-sync'
 import { attachTradeReviews, focusTradeReview } from '../review/overlay'
 import type { TradeReview } from '../review/review'
+import { useDrawing } from '../drawing/useDrawing'
+import DrawingStyleToolbar from '../drawing/DrawingStyleToolbar'
 
 export type KlineChartData = CandlestickData<Time> & { volume?: number; hold?: number }
 export type PriceLine = { title: string; price: number; color: string; dashed: boolean }
 
 type KlineChartProps = {
+  symbol: string
+  active: boolean
   priceLines?: PriceLine[]
   data: KlineChartData[]
   review?: TradeReview
@@ -61,6 +65,8 @@ function formatTime(time: Time) {
 
 /** Displays one candlestick series. Data must be ordered by time with no duplicates. */
 export default function KlineChart({
+  symbol,
+  active,
   priceLines,
   data,
   review,
@@ -147,6 +153,16 @@ export default function KlineChart({
       chart.remove()
     }
   }, [])
+
+  useDrawing(
+    chartRef,
+    seriesRef,
+    containerRef,
+    dataRef,
+    symbol,
+    interval,
+    selectingReplay || replayActive,
+  )
 
   useEffect(() => {
     const series = seriesRef.current
@@ -291,6 +307,9 @@ export default function KlineChart({
         aria-label="K 线图，时间为北京时间，红色上涨、绿色下跌"
       />
       {enabledIndicators.includes('segment') && <DevelopingStructureStatus data={data} />}
+      {!selectingReplay && !replayActive && (
+        <DrawingStyleToolbar symbol={symbol} period={interval} active={active} />
+      )}
       {selectingReplay && (
         <div
           className="absolute inset-0 z-20 cursor-crosshair"

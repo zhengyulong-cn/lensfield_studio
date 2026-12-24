@@ -252,6 +252,8 @@ function ChartPaneContent({
           </div>
         ) : visibleCandles.length ? (
           <KlineChart
+            symbol={symbol}
+            active={active}
             priceLines={replayMode === 'off' ? market.priceLines : undefined}
             data={visibleCandles}
             review={market.review}

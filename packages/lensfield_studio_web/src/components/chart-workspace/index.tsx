@@ -7,6 +7,8 @@ import Sidebar from './watchlist/Sidebar'
 import Toolbar from './Toolbar'
 import WatchlistContextMenu from './watchlist/WatchlistContextMenu'
 import WatchlistNameDialog from './watchlist/WatchlistNameDialog'
+import DrawingToolbar from './drawing/DrawingToolbar'
+import { DrawingProvider } from './drawing/state'
 import type { ChartMarketData, ContractData, OpportunityFeed, WatchlistData } from './types'
 import { layoutCounts } from './layout/layout'
 import type { LayoutAction, LayoutState } from './layout/layout'
@@ -40,7 +42,15 @@ export type ChartWorkspaceProps = {
   }
 }
 
-export default function ChartWorkspace({
+export default function ChartWorkspace(props: ChartWorkspaceProps) {
+  return (
+    <DrawingProvider>
+      <WorkspaceContent {...props} />
+    </DrawingProvider>
+  )
+}
+
+function WorkspaceContent({
   symbol,
   onSymbolChange,
   layout,
@@ -107,6 +117,7 @@ export default function ChartWorkspace({
         onIndicatorChange={(id, enabled) => onLayoutAction({ type: 'indicator', id, enabled })}
       />
       <div className="relative flex min-h-0 flex-1">
+        <DrawingToolbar symbol={symbol} disabled={replayMode !== 'off'} />
         {symbol ? (
           <WatchlistContextMenu
             lists={lists}
