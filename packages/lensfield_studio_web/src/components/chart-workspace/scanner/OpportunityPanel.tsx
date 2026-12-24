@@ -4,6 +4,7 @@ import {
   CheckCircledIcon,
   CrossCircledIcon,
   Cross2Icon,
+  OpenInNewWindowIcon,
   ReloadIcon,
   QuestionMarkCircledIcon,
   TargetIcon,
@@ -250,6 +251,7 @@ export default function OpportunityPanel({
   onSelect,
   feed,
   onClose,
+  standalone = false,
 }: {
   lists: Watchlist[]
   activeListId?: number
@@ -259,6 +261,7 @@ export default function OpportunityPanel({
   onSelect: (symbol: string) => void
   feed: OpportunityFeed
   onClose: () => void
+  standalone?: boolean
 }) {
   const [auto, setAuto] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -270,16 +273,37 @@ export default function OpportunityPanel({
   return (
     <aside
       aria-label="机会扫描"
-      className="absolute inset-y-0 right-11 z-10 flex w-[min(58rem,calc(100%-2.75rem))] flex-col border-l border-slate-200 bg-white shadow-lg shadow-slate-900/5 md:static md:shadow-none md:w-[min(58rem,65%)] md:shrink-0"
+      className={
+        standalone
+          ? 'flex min-h-0 min-w-0 flex-1 flex-col bg-white'
+          : 'absolute inset-y-0 right-11 z-10 flex w-[min(58rem,calc(100%-2.75rem))] flex-col border-l border-slate-200 bg-white shadow-lg shadow-slate-900/5 md:static md:shadow-none md:w-[min(58rem,65%)] md:shrink-0'
+      }
     >
-      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2.5">
+      <header
+        className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 ${
+          standalone ? 'px-4 py-3 sm:px-5 sm:py-3.5' : 'px-3 py-2.5'
+        }`}
+      >
         <h2 className="mr-auto flex items-center gap-2 text-sm font-semibold text-slate-900">
           <TargetIcon className="text-teal-700" />
           机会扫描
         </h2>
-        <IconAction label="关闭机会扫描" onClick={onClose}>
-          <Cross2Icon />
-        </IconAction>
+        {!standalone && (
+          <IconAction
+            label="新标签打开机会扫描"
+            onClick={() => {
+              const query = activeListId === undefined ? '' : `?list=${activeListId}`
+              window.open(`/opportunity-scan${query}`, '_blank', 'noopener,noreferrer')
+            }}
+          >
+            <OpenInNewWindowIcon />
+          </IconAction>
+        )}
+        {!standalone && (
+          <IconAction label="关闭机会扫描" onClick={onClose}>
+            <Cross2Icon />
+          </IconAction>
+        )}
         <div className="flex w-full flex-wrap items-center gap-3">
           <Select.Root
             value={activeListId === undefined ? undefined : String(activeListId)}

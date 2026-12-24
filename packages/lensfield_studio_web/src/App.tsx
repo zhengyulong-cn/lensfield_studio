@@ -9,6 +9,7 @@ import DataManagement from './pages/DataManagement'
 import TradeRecords from './pages/TradeRecords'
 import OpeningLots from './pages/OpeningLots'
 import ReviewJournal from './pages/ReviewJournal'
+import OpportunityScan from './pages/OpportunityScan'
 
 export default function App() {
   return (
@@ -24,6 +25,7 @@ export default function App() {
               <Route path="/review-journal" element={<ReviewJournal />} />
               <Route path="/opening-lots" element={<OpeningLots />} />
             </Route>
+            <Route path="/opportunity-scan" element={<OpportunityScan />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </SessionGate>
