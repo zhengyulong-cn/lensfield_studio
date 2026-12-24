@@ -28,7 +28,6 @@ def create_tables(connection: Connection) -> None:
     from app.infrastructure import alert_repository, future_instrument_repository, trade_repository, watchlist_repository
 
     metadata.create_all(connection)
-    alert_repository.ensure_rule_columns(connection)
 
 
 @asynccontextmanager

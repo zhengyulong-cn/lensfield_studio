@@ -100,12 +100,13 @@ export default function RuleForm({
   const original = rule && contractKey(rule)
   const [target, setTarget] = useState(original || symbol || symbols[0])
   const [kind, setKind] = useState<string>(rule?.kind ?? 'price_up')
-  const [period, setPeriod] = useState(String(rule?.period ?? 300))
-  const [direction, setDirection] = useState<string>(rule?.direction ?? 'long')
+  const [period, setPeriod] = useState(String(rule?.config.period ?? 300))
+  const [direction, setDirection] = useState<string>(rule?.config.direction ?? 'long')
   const [frequency, setFrequency] = useState<string>(rule?.frequency ?? 'once')
   const [days, setDays] = useState(String(rule?.days ?? 3))
   const saved = target === original ? rule : undefined
   const priceRule = kind.startsWith('price_')
+  const channelRule = kind.startsWith('channel_')
   const save = useMutation({
     mutationFn: (body: object) =>
       rule ? saveJson('/alerts/' + rule.id, 'PUT', body) : saveJson('/alerts', 'POST', body),
@@ -121,11 +122,18 @@ export default function RuleForm({
       ...contractRef(target),
       days: Number(days),
       ...(position
-        ? { kind: 'position', direction, cost: data.get('cost'), price: data.get('price') }
+        ? {
+            kind: 'position',
+            config: { direction, cost: data.get('cost'), stop_price: data.get('price') },
+          }
         : {
             kind,
             frequency,
-            ...(priceRule ? { price: data.get('price') } : { period: Number(period) }),
+            config: priceRule
+              ? { price: data.get('price') }
+              : channelRule
+                ? { lower_price: data.get('lower_price'), upper_price: data.get('upper_price') }
+                : { period: Number(period) },
           }),
     })
   }
@@ -157,9 +165,15 @@ export default function RuleForm({
             <div key={target} className="grid grid-cols-2 gap-2">
               <PositionCost
                 symbol={target}
-                latestPrice={saved?.cost ?? (target === symbol ? latestPrice : null)}
+                latestPrice={
+                  saved?.config.cost
+                    ? Number(saved.config.cost)
+                    : target === symbol
+                      ? latestPrice
+                      : null
+                }
               />
-              <Amount label="止损价" name="price" defaultValue={saved?.price?.toFixed(2)} />
+              <Amount label="止损价" name="price" defaultValue={saved?.config.stop_price} />
             </div>
             <div className="rounded-md bg-slate-50 px-2.5 py-2 leading-5">
               价格{direction === 'long' ? '下穿' : '上穿'}止损价 · 5F、30F{' '}
@@ -176,8 +190,21 @@ export default function RuleForm({
                 key={target}
                 label="目标价格"
                 name="price"
-                defaultValue={saved?.price?.toFixed(2)}
+                defaultValue={saved?.config.price}
               />
+            ) : channelRule ? (
+              <div key={target} className="grid grid-cols-2 gap-2">
+                <Amount
+                  label="通道上轨"
+                  name="upper_price"
+                  defaultValue={saved?.config.upper_price}
+                />
+                <Amount
+                  label="通道下轨"
+                  name="lower_price"
+                  defaultValue={saved?.config.lower_price}
+                />
+              </div>
             ) : (
               <Choice
                 label={kind.startsWith('macd') ? '周期 · MACD (4, 20, 12)' : '周期'}
@@ -210,7 +237,9 @@ export default function RuleForm({
             onChange={setDays}
           />
         </div>
-        {!position && frequency === 'bar' && priceRule && <p>价格穿越按 5F 去重。</p>}
+        {!position && frequency === 'bar' && (priceRule || channelRule) && (
+          <p>价格穿越按 5F 去重。</p>
+        )}
         {!position && frequency === 'daily' && <p>夜盘计入下一交易日。</p>}
         {rule && (
           <p className="leading-5 text-slate-500">

@@ -111,6 +111,20 @@ function ChartPaneContent({
       ? null
       : resolveCrosshairBar(visibleCandles, crosshairTime, interval, interval)
   const candle = hovered ?? visibleCandles.at(-1)
+  const candleIndex = candle ? visibleCandles.indexOf(candle) : -1
+  const previousClose = candleIndex > 0 ? visibleCandles[candleIndex - 1].close : null
+  const change =
+    candle && previousClose != null && previousClose > 0
+      ? ((candle.close - previousClose) / previousClose) * 100
+      : null
+  const amplitude =
+    candle && previousClose != null && previousClose > 0
+      ? ((candle.high - candle.low) / previousClose) * 100
+      : null
+  const priceColor =
+    candle && candle.close >= candle.open
+      ? 'font-medium text-red-600'
+      : 'font-medium text-green-700'
   const live = market.status === '实时更新'
   const warning = market.review && reviewWarning(market.review)
 
@@ -156,24 +170,35 @@ function ChartPaneContent({
         {candle && (
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-slate-200 text-slate-500 @max-[820px]:order-last @max-[820px]:w-full @min-[575px]:gap-x-3 @min-[820px]:border-l @min-[820px]:pl-2">
             <span>
-              开 <b className="font-medium text-slate-700">{candle.open}</b>
+              开 <b className={priceColor}>{candle.open}</b>
             </span>
             <span>
-              高 <b className="font-medium text-slate-700">{candle.high}</b>
+              高 <b className={priceColor}>{candle.high}</b>
             </span>
             <span>
-              低 <b className="font-medium text-slate-700">{candle.low}</b>
+              低 <b className={priceColor}>{candle.low}</b>
             </span>
             <span>
-              收{' '}
+              收 <b className={priceColor}>{candle.close}</b>
+            </span>
+            <span>
+              涨幅{' '}
               <b
                 className={
-                  candle.close >= candle.open
-                    ? 'font-medium text-red-600'
-                    : 'font-medium text-green-700'
+                  change === null
+                    ? 'font-medium text-slate-700'
+                    : change >= 0
+                      ? 'font-medium text-red-600'
+                      : 'font-medium text-green-700'
                 }
               >
-                {candle.close}
+                {change === null ? '—' : `${change.toFixed(2)}%`}
+              </b>
+            </span>
+            <span>
+              振幅{' '}
+              <b className="font-medium text-slate-700">
+                {amplitude === null ? '—' : `${amplitude.toFixed(2)}%`}
               </b>
             </span>
             <span className="flex gap-x-2 @max-[440px]:basis-full @min-[575px]:gap-x-3">

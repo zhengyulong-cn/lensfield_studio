@@ -117,7 +117,7 @@ function Rules({
                 : rule.realtime
                   ? '监控中'
                   : '采集关闭'
-          const long = rule.direction === 'long'
+          const long = rule.config.direction === 'long'
           return (
             <article key={rule.id} className={card}>
               <header className="flex items-center gap-1.5">
@@ -167,7 +167,7 @@ function Rules({
                 <>
                   <div className="mt-1 flex items-center gap-2 text-sm tabular-nums">
                     <Badge color={long ? 'red' : 'green'}>{long ? '多头' : '空头'}</Badge> 成本{' '}
-                    {rule.cost?.toFixed(2)} · 止损 {rule.price?.toFixed(2)}
+                    {rule.config.cost} · 止损 {rule.config.stop_price}
                   </div>
                   <p className="mt-1 text-xs leading-5 text-slate-600">
                     {long ? '下穿' : '上穿'}止损价 · 5F、30F{' '}
@@ -176,8 +176,10 @@ function Rules({
                 </>
               ) : (
                 <p className="my-1 text-sm text-slate-800">
-                  {rule.period && periods[rule.period]} {conditions[rule.kind]}{' '}
-                  {rule.price?.toFixed(2)}
+                  {rule.config.period && periods[rule.config.period]} {conditions[rule.kind]}{' '}
+                  {rule.config.price}
+                  {rule.config.lower_price &&
+                    ` ${rule.config.lower_price} ～ ${rule.config.upper_price}`}
                 </p>
               )}
               <div className="mt-2 flex flex-wrap justify-between gap-1 border-t border-slate-100 pt-2 text-xs text-slate-500">

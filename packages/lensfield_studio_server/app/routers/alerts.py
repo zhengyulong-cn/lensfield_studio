@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, field_serializer, model_validator
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,30 +19,60 @@ Session = Annotated[AsyncSession, Depends(get_mysql_session)]
 Amount = Annotated[Decimal, Field(gt=0, decimal_places=2, max_digits=20)]
 
 
+class ConfigBase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    @field_serializer("*", when_used="json", check_fields=False)
+    def serialize_amounts(self, value):
+        return format(value, ".2f") if isinstance(value, Decimal) else value
+
+
+class PriceConfig(ConfigBase):
+    price: Amount
+
+
+class ChannelConfig(ConfigBase):
+    lower_price: Amount
+    upper_price: Amount
+
+    @model_validator(mode="after")
+    def check_bounds(self):
+        if self.lower_price >= self.upper_price:
+            raise ValueError("通道下轨必须小于上轨")
+        return self
+
+
+class PeriodConfig(ConfigBase):
+    period: Literal[300, 900, 1800, 3600, 10800]
+
+
+class PositionConfig(ConfigBase):
+    direction: Literal["long", "short"]
+    cost: Amount
+    stop_price: Amount
+
+
 class Rule(Symbol):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["price_up", "price_down", "price_cross", "bullish", "bearish",
+    kind: Literal["price_up", "price_down", "price_cross", "channel_enter", "channel_exit", "bullish", "bearish",
                   "ema_up", "ema_down", "macd_up", "macd_down", "position"]
-    period: Literal[300, 900, 1800, 3600, 10800] | None = None
-    direction: Literal["long", "short"] | None = None
-    price: Amount | None = None
-    cost: Amount | None = None
+    config: dict
     frequency: Literal["once", "bar", "daily"] = "once"
     days: Literal[1, 3, 7] = 3
 
     @model_validator(mode="after")
     def check_settings(self):
+        config_type = (PositionConfig if self.kind == "position" else
+                       ChannelConfig if self.kind in ("channel_enter", "channel_exit") else
+                       PriceConfig if self.kind in PRICE_KINDS else PeriodConfig)
+        try:
+            self.config = config_type.model_validate(self.config).model_dump(mode="json")
+        except ValidationError as exc:
+            raise ValueError("监控参数不正确：" + "; ".join(
+                item["msg"].removeprefix("Value error, ") for item in exc.errors()
+            )) from exc
         if self.kind == "position":
-            if not self.direction or not self.cost or not self.price or self.period:
-                raise ValueError("请填写方向、成本价及止损价")
             self.frequency = "bar"
-        elif self.direction or self.cost:
-            raise ValueError("仅持仓监控可设置方向和成本价")
-        elif self.kind in PRICE_KINDS:
-            if not self.price or self.period:
-                raise ValueError("价格监控只需填写目标价格")
-        elif not self.period or self.price:
-            raise ValueError("请选择指标周期")
         return self
 
 
@@ -63,12 +93,13 @@ def rule_values(body: Rule, request: Request):
     if symbol not in request.app.state.realtime.symbols:
         raise HTTPException(422, "请先在数据管理中同步该合约的 K 线并开启实时采集")
     start = repo.now()
-    return dict(**body.model_dump(), created_at=start, expires_at=start + timedelta(days=body.days), triggered=False)
+    return dict(**body.model_dump(), reset_at=start, expires_at=start + timedelta(days=body.days), triggered=False)
 
 
 @router.post("", status_code=201)
 async def create_rule(body: Rule, request: Request, session: Session):
-    result = await session.execute(insert(repo.rules).values(**rule_values(body, request)))
+    values = rule_values(body, request)
+    result = await session.execute(insert(repo.rules).values(**values, created_at=values["reset_at"]))
     await session.commit()
     await request.app.state.alerts.refresh()
     return {"id": result.inserted_primary_key[0]}

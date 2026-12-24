@@ -22,11 +22,16 @@ export function positionLines(rules: Rule[], symbol: string, now: number) {
       !isExpired(rule, now),
   )
   return positions.flatMap((rule) => {
-    if (rule.cost === null || rule.price === null) return []
+    if (!rule.config.cost || !rule.config.stop_price) return []
     const prefix = positions.length > 1 ? '#' + rule.id + ' ' : ''
     return [
-      { title: prefix + '成本', price: rule.cost, color: '#2563eb', dashed: false },
-      { title: prefix + '止损', price: rule.price, color: '#c2410c', dashed: true },
+      { title: prefix + '成本', price: Number(rule.config.cost), color: '#2563eb', dashed: false },
+      {
+        title: prefix + '止损',
+        price: Number(rule.config.stop_price),
+        color: '#c2410c',
+        dashed: true,
+      },
     ]
   })
 }

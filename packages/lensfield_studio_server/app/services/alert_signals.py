@@ -9,6 +9,17 @@ from app.services.kline_aggregation import _trading_day, aggregate_by_count
 
 PERIODS = {300: "5F", 900: "15F", 1800: "30F", 3600: "1H", 10800: "3H"}
 PRICE_KINDS = {"price_up", "price_down", "price_cross"}
+CHANNEL_KINDS = {"channel_enter", "channel_exit"}
+
+
+def channel_cross(previous: float | None, price: float, lower: float, upper: float, kind: str) -> bool:
+    if previous is None:
+        return False
+    enters = (previous < lower <= price) or (previous > upper >= price)
+    leaves = (previous <= upper < price and previous >= lower) or (
+        previous >= lower > price and previous <= upper
+    ) or (previous < lower and price > upper) or (previous > upper and price < lower)
+    return enters if kind == "channel_enter" else leaves
 
 
 def trading_day(time: datetime):

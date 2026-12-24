@@ -4,6 +4,8 @@ export const conditions = {
   price_up: '价格上穿',
   price_down: '价格下穿',
   price_cross: '价格穿过',
+  channel_enter: '进入通道',
+  channel_exit: '离开通道',
   bullish: '阳包阴 / 滞跌',
   bearish: '阴包阳 / 滞涨',
   ema_up: 'EMA20 上穿 EMA120',
@@ -23,10 +25,15 @@ export type Kind = keyof typeof conditions | 'position'
 export type Rule = ContractRef & {
   id: number
   kind: Kind
-  period: number | null
-  price: number | null
-  cost: number | null
-  direction: 'long' | 'short' | null
+  config: {
+    period?: number
+    price?: string
+    lower_price?: string
+    upper_price?: string
+    cost?: string
+    stop_price?: string
+    direction?: 'long' | 'short'
+  }
   frequency: keyof typeof frequencies
   days: 1 | 3 | 7
   expires_at: string

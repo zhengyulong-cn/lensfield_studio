@@ -8,7 +8,7 @@ from datetime import datetime
 
 from app.infrastructure import alert_repository as repo
 from app.infrastructure.kline_repository import BEIJING, get_aggregation_klines, split_symbol
-from app.services.alert_signals import PERIODS, PRICE_KINDS, SignalWindow, price_cross, trading_day
+from app.services.alert_signals import CHANNEL_KINDS, PERIODS, PRICE_KINDS, SignalWindow, channel_cross, price_cross, trading_day
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +21,7 @@ class AlertService:
         self.rules = {}
         self.windows = {}
         self.prices = {}
+        self.channel_prices = {}
         self.tick_times = {}
         self.seen = {}
         self.clients = set()
@@ -61,6 +62,8 @@ class AlertService:
             self.rules = dict(grouped)
             versions = {rule["id"]: rule["revision"] for rule in rows}
             self.seen = {key: value for key, value in self.seen.items() if versions.get(key[0]) == key[1]}
+            self.channel_prices = {key: value for key, value in self.channel_prices.items()
+                                   if versions.get(key[0]) == key[1]}
             for symbol in grouped.keys() - previous.keys():
                 self.market.listeners.setdefault(symbol, set()).add(self.queue)
                 bar = self.market.bars.get(symbol)
@@ -97,6 +100,11 @@ class AlertService:
         symbol = event.get("symbol")
         if event["type"] == "status":
             if symbol:
+                self.channel_prices = {key: value for key, value in self.channel_prices.items()
+                                       if value[0] != symbol}
+            else:
+                self.channel_prices.clear()
+            if symbol:
                 self.windows.pop(symbol, None)
                 if event.get("status") != "gap":
                     self.prices.pop(symbol, None)
@@ -120,7 +128,7 @@ class AlertService:
             self.tick_times[symbol] = time
         else:
             time = self.tick_times.get(symbol, now)
-        active = [rule for rule in rules if rule["created_at"] <= time and rule["expires_at"] > max(time, now)]
+        active = [rule for rule in rules if rule["reset_at"] <= time and rule["expires_at"] > max(time, now)]
         if event["type"] == "tick":
             price = event["last_price"]
             previous = self.prices.get(symbol)
@@ -128,21 +136,33 @@ class AlertService:
             bucket = time.replace(minute=time.minute // 5 * 5, second=0, microsecond=0)
             for rule in active:
                 kind = rule["kind"]
+                config = rule["config"]
+                if kind in CHANNEL_KINDS:
+                    identity = (rule["id"], rule["revision"])
+                    last = self.channel_prices.get(identity)
+                    self.channel_prices[identity] = (symbol, price)
+                    if channel_cross(last[1] if last else None, price, float(config["lower_price"]),
+                                     float(config["upper_price"]), kind):
+                        label = "进入" if kind == "channel_enter" else "离开"
+                        await self.fire(rule, "price", bucket, price,
+                                        f"{label}通道 [{config['lower_price']}, {config['upper_price']}]", time)
+                    continue
                 if kind == "position":
-                    kind = "price_down" if rule["direction"] == "long" else "price_up"
+                    kind = "price_down" if config["direction"] == "long" else "price_up"
                 if kind in PRICE_KINDS:
-                    cross = price_cross(previous, price, float(rule["price"]), kind)
+                    level = config["stop_price"] if rule["kind"] == "position" else config["price"]
+                    cross = price_cross(previous, price, float(level), kind)
                     if cross:
                         label = "止损价" if rule["kind"] == "position" else "价格"
-                        await self.fire(rule, "price", bucket, price, f"{cross}{label} {rule['price']}", time)
+                        await self.fire(rule, "price", bucket, price, f"{cross}{label} {level}", time)
             return
         periods = defaultdict(list)
         for rule in active:
             if rule["kind"] == "position":
                 for period in (300, 1800):
                     periods[period].append(rule)
-            elif rule["period"]:
-                periods[rule["period"]].append(rule)
+            elif rule["kind"] not in PRICE_KINDS | CHANNEL_KINDS:
+                periods[rule["config"]["period"]].append(rule)
         if not periods:
             return
         data = event["data"]
@@ -165,7 +185,7 @@ class AlertService:
             for rule in matches:
                 kind = rule["kind"]
                 if kind == "position":
-                    kind = "bearish" if rule["direction"] == "long" else "bullish"
+                    kind = "bearish" if rule["config"]["direction"] == "long" else "bullish"
                 if kind in signals:
                     await self.fire(rule, str(period), window.bucket, data["close"],
                                     f"{PERIODS[period]} {signals[kind]}", time)
@@ -186,8 +206,8 @@ class AlertService:
         if self.seen.get(identity) == key:
             return
         if rule["kind"] == "position":
-            side = "多" if rule["direction"] == "long" else "空"
-            reason = f"{side}单 · {reason} · 成本 {rule['cost']}"
+            side = "多" if rule["config"]["direction"] == "long" else "空"
+            reason = f"{side}单 · {reason} · 成本 {rule['config']['cost']}"
         async with self.sessions() as session:
             created = await repo.record(session, rule, condition, key, price, reason, time)
         self.seen[identity] = key
@@ -200,6 +220,7 @@ class AlertService:
 
     def retire(self, rule):
         symbol = f"{rule['exchange']}.{rule['contract']}"
+        self.channel_prices.pop((rule["id"], rule["revision"]), None)
         self.rules[symbol] = [item for item in self.rules[symbol] if item["id"] != rule["id"]]
         if not self.rules[symbol]:
             del self.rules[symbol]

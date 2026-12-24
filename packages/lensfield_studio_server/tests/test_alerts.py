@@ -13,7 +13,7 @@ from app.infrastructure.alert_repository import logs, rules
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.kline_repository import BEIJING
 from app.routers.alerts import router
-from app.services.alert_signals import SignalWindow, trading_day
+from app.services.alert_signals import SignalWindow, channel_cross, trading_day
 from app.services.alerts import AlertService
 from app.services.data_provider.data_models import KlineData
 
@@ -24,6 +24,16 @@ def bar(time, opening, close):
 
 
 class SignalTests(unittest.TestCase):
+    def test_channel_boundaries_and_jumps(self):
+        for previous, current, enter, leave in [
+            (None, 105, False, False), (99, 100, True, False),
+            (111, 110, True, False), (100, 99, False, True),
+            (110, 111, False, True), (99, 111, True, True),
+            (111, 99, True, True), (105, 106, False, False),
+        ]:
+            self.assertEqual(channel_cross(previous, current, 100, 110, "channel_enter"), enter)
+            self.assertEqual(channel_cross(previous, current, 100, 110, "channel_exit"), leave)
+
     def test_crosses_and_shadows(self):
         end = datetime(2026, 12, 21, 10, tzinfo=BEIJING)
         rows = [bar(end - timedelta(minutes=5 * index), 100, 100) for index in range(149, 0, -1)]
@@ -77,11 +87,52 @@ class AlertTests(unittest.TestCase):
         self.service = app.state.alerts = AlertService(market)
         self.client = self.enterContext(TestClient(app))
 
+    def body(self, settings):
+        settings = dict(settings)
+        config = settings.pop("config", {})
+        for field in ("period", "direction", "price", "cost", "lower_price", "upper_price"):
+            if field in settings:
+                name = "stop_price" if field == "price" and settings.get("kind") == "position" else field
+                config[name] = settings.pop(field)
+        return {"exchange": "DCE", "contract": "jm2705", **settings, "config": config}
+
     def create(self, **settings):
-        return self.client.post("/alerts", json={"exchange":"DCE","contract":"jm2705", **settings})
+        return self.client.post("/alerts", json=self.body(settings))
 
     def edit(self, rule_id, **settings):
-        return self.client.put(f"/alerts/{rule_id}", json={"exchange": "DCE", "contract": "jm2705", **settings})
+        return self.client.put(f"/alerts/{rule_id}", json=self.body(settings))
+
+    def test_channel_configuration_and_reset(self):
+        self.assertEqual(self.create(kind="channel_enter", lower_price=110, upper_price=100).status_code, 422)
+        self.assertEqual(self.create(kind="channel_enter", lower_price=100, upper_price=100).status_code, 422)
+        self.assertEqual(self.create(kind="channel_enter", config={"lower_price":"100", "upper_price":"110", "period":300}).status_code, 422)
+        self.assertEqual(self.create(kind="channel_enter", lower_price=100, upper_price=110, frequency="bar").status_code, 201)
+        self.assertEqual(self.create(kind="channel_exit", lower_price=100, upper_price=110, frequency="bar").status_code, 201)
+        self.tick(99, "2026-12-18T09:01")
+        self.assertEqual(self.history_rows(), [])
+        self.tick(111, "2026-12-18T09:02")
+        self.assertEqual(len(self.history_rows()), 2)
+        self.tick(99, "2026-12-18T09:03")
+        self.assertEqual(len(self.history_rows()), 2)
+        self.clock.return_value = datetime(2026, 12, 18, 9, 4)
+        self.assertEqual(self.edit(1, kind="channel_enter", lower_price=100, upper_price=110, frequency="bar").status_code, 200)
+        self.tick(99, "2026-12-18T09:04")
+        self.tick(100, "2026-12-18T09:04")
+        self.assertEqual(len(self.history_rows()), 3)
+        rule = self.client.get("/alerts").json()[1]
+        self.assertEqual(rule["config"], {"lower_price": "100.00", "upper_price": "110.00"})
+        self.assertEqual(rule["created_at"], "2026-12-18T09:00:00")
+        self.assertEqual(rule["reset_at"], "2026-12-18T09:04:00")
+
+    def test_channel_reinitializes_after_gap(self):
+        self.create(kind="channel_enter", lower_price=100, upper_price=110, frequency="bar")
+        self.tick(99, "2026-12-18T09:01")
+        self.client.portal.call(self.service.process, {"type":"status", "symbol":self.symbol, "status":"gap"})
+        self.tick(105, "2026-12-18T09:02")
+        self.assertEqual(self.history_rows(), [])
+        self.tick(111, "2026-12-18T09:06")
+        self.tick(110, "2026-12-18T09:07")
+        self.assertEqual(len(self.history_rows()), 1)
 
     def test_edit_rearms_once_keeps_logs_and_rejects_old_signal(self):
         self.create(kind="price_up", price=105)
@@ -134,7 +185,7 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(self.edit(1, kind="price_up", price=120, contract="jm2709").status_code, 200)
         self.assertEqual(set(self.service.market.listeners), {"DCE.jm2709"})
         rule, = self.client.get("/alerts").json()
-        self.assertIsNone(rule["period"])
+        self.assertEqual(rule["config"], {"price": "120.00"})
         self.assertEqual(rule["expires_at"], "2026-12-23T09:00:00")
         self.assertEqual(self.edit(1, kind="position", direction="long", price=95, cost=100).status_code, 422)
         self.assertEqual(self.edit(999, kind="ema_down", period=900).status_code, 404)

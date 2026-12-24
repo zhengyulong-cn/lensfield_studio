@@ -1,8 +1,8 @@
 from datetime import datetime
 
 from sqlalchemy import (
-    Boolean, Column, DateTime, Integer, Numeric, String, Table, UniqueConstraint,
-    insert, inspect, select, update,
+    JSON, Boolean, Column, DateTime, Integer, Numeric, String, Table, UniqueConstraint,
+    insert, select, update,
 )
 
 from app.infrastructure.kline_repository import BEIJING, metadata
@@ -15,13 +15,11 @@ rules = Table(
     Column("exchange", String(32), nullable=False),
     Column("contract", String(95), nullable=False),
     Column("kind", String(24), nullable=False),
-    Column("period", Integer),
-    Column("price", Numeric(20, 2)),
-    Column("direction", String(8)),
-    Column("cost", Numeric(20, 2)),
+    Column("config", JSON, nullable=False),
     Column("frequency", String(8), nullable=False),
     Column("days", Integer, nullable=False),
     Column("created_at", DateTime, nullable=False),
+    Column("reset_at", DateTime, nullable=False),
     Column("expires_at", DateTime, nullable=False),
     Column("triggered", Boolean, nullable=False, default=False),
     sqlite_autoincrement=True,
@@ -41,14 +39,6 @@ logs = Table(
     Column("time", DateTime, nullable=False),
     UniqueConstraint("rule_id", "condition", "bucket", name="uq_alert_trigger"),
 )
-
-
-def ensure_rule_columns(connection):
-    columns = {column["name"] for column in inspect(connection).get_columns(rules.name)}
-    if "revision" not in columns:
-        connection.exec_driver_sql("ALTER TABLE alert_rules ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
-    if "enabled" not in columns:
-        connection.exec_driver_sql("ALTER TABLE alert_rules ADD COLUMN enabled BOOLEAN NOT NULL DEFAULT 1")
 
 
 def now():
