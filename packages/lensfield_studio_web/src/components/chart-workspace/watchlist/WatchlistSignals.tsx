@@ -41,7 +41,7 @@ function ClosedCandles({ candles }: { candles: CandleHistoryItem[] }) {
 }
 
 function PeriodSignals({ period, analysis }: { period: '30F' | '5F'; analysis: PeriodAnalysis }) {
-  const { conclusion, segmentDirection } = analysis
+  const { conclusion, segmentDirection, segmentType } = analysis
   const { ema20, ema120, status } = conclusion
   const direction = trendDirection(conclusion)
   const trendLabel = trendDirectionLabel(conclusion)
@@ -99,7 +99,7 @@ function PeriodSignals({ period, analysis }: { period: '30F' | '5F'; analysis: P
               <dt>线段类型</dt>
               <dd title={analysis.developing}>
                 {direction && segmentDirection
-                  ? trendSegmentLabel(direction, segmentDirection)
+                  ? trendSegmentLabel(direction, segmentDirection, segmentType)
                   : analysis.developing}
               </dd>
               <dt>包含 / 影线</dt>

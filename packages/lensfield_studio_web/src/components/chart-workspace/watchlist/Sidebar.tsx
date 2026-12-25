@@ -40,7 +40,7 @@ export default function Sidebar({
           <WatchlistPanel {...watchlistProps} onClose={close} />
           <section
             aria-label="所选合约信号"
-            className="min-h-0 overflow-y-auto overscroll-contain border-t border-slate-200 [scrollbar-width:thin]"
+            className="min-h-0 overflow-y-auto overscroll-contain border-t border-slate-200 scrollbar-thin"
           >
             {watchlistProps.symbol ? (
               <WatchlistSignals

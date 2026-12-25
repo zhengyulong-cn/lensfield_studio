@@ -1,505 +1,280 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  assessFiveMinute,
+  assessFiveMinuteResult,
   assessThirtyMinute,
-  matchesFiveMinuteStructure,
   concludeOpportunity,
+  emaRelationLabel,
   matchesOpportunityFilter,
-  operationDirection,
-  segmentTrendLabel,
+  trendDirection,
+  trendDirectionLabel,
   trendSegmentLabel,
 } from '../src/components/chart-workspace/scanner/opportunity-conclusion.ts'
 import { selectCandleHistory } from '../src/components/chart-workspace/scanner/candle-history.ts'
 
-const flags = (values = {}) => ({
-  rawBullishEngulfing: false,
-  rawBearishEngulfing: false,
-  bullishEngulfing: false,
-  bearishEngulfing: false,
-  longUpperShadow: false,
-  longLowerShadow: false,
-  shadowReady: true,
-  ...values,
+const signal = (direction, volume = 'high') => ({
+  bullish: direction === 'bullish',
+  bearish: direction === 'bearish',
+  volume,
 })
-const analysis = (
-  kind,
-  pattern,
-  macd,
-  signal = flags(kind === -1 ? { bullishEngulfing: true } : { bearishEngulfing: true }),
-) => ({
+const analysis = (overrides = {}) => ({
   status: 'ready',
-  structure: { kind, pattern, index: 50, price: 100 },
-  macd,
-  adx: '低位发散',
-  recentCandles: selectCandleHistory([{ time: 1 }], [signal], ['high']),
-  ema20: kind === -1 ? 101 : 99,
+  structure: null,
+  macd: '数据不足',
+  ema20: 101,
   ema120: 100,
+  segmentDirection: 'up',
+  segmentType: 'continuing',
+  recentCandles: [signal('bullish')],
+  ...overrides,
+})
+const structure = (kind, pattern = 1) => ({ kind, pattern, index: 1, price: 100 })
+
+test('均线关系显示大于、等于、小于或数据不足', () => {
+  assert.equal(emaRelationLabel(analysis({ ema20: 101, ema120: 100 })), 'EMA20 > EMA120')
+  assert.equal(emaRelationLabel(analysis({ ema20: 100, ema120: 100 })), 'EMA20 = EMA120')
+  assert.equal(emaRelationLabel(analysis({ ema20: 99, ema120: 100 })), 'EMA20 < EMA120')
+  assert.equal(emaRelationLabel(analysis({ ema20: undefined })), '—')
+  assert.equal(emaRelationLabel(analysis({ ema20: NaN })), '—')
 })
 
-test('operation pool requires the latest 5F marker to match the trade direction', () => {
-  for (const [kind, expected, markers] of [
-    [-1, '开多机会', ['bullishEngulfing', 'longLowerShadow']],
-    [1, '开空机会', ['bearishEngulfing', 'longUpperShadow']],
+test('趋势方向优先采用线段结构，无结构时比较均线', () => {
+  for (const [ema20, item, label, direction] of [
+    [101, null, '多头', 'bullish'],
+    [100, null, '多头', 'bullish'],
+    [99, null, '空头', 'bearish'],
+    [101, structure(-1), '多头', 'bullish'],
+    [101, structure(1), '空头（多转空）', 'bearish'],
+    [99, structure(1), '空头', 'bearish'],
+    [99, structure(-1), '多头（空转多）', 'bullish'],
+    [101, structure(1, 7), '多头受阻', 'bearish'],
+    [99, structure(-1, 7), '空头受阻', 'bullish'],
+    [100, structure(1, 7), '多头受阻', 'bearish'],
+    [100, structure(-1, 7), '空头受阻', 'bullish'],
+    [101, structure(-1, 7), '空头受阻', 'bullish'],
+    [99, structure(1, 7), '多头受阻', 'bearish'],
   ]) {
-    const thirty = analysis(kind, 1, '数据不足')
-    for (const marker of markers) {
-      const five = analysis(kind, 5, '数据不足', flags({ [marker]: true }))
-      const result = concludeOpportunity(thirty, five)
-      assert.equal(result.label, expected)
-      assert.equal(
-        matchesOpportunityFilter(result.direction, result.opening, false, true, false, null),
-        true,
-      )
-      for (const latest of [
-        [],
-        [{ bullish: kind === 1, bearish: kind === -1 }],
-        [{ bullish: true, bearish: true }],
-      ]) {
-        const rejected = concludeOpportunity(thirty, { ...five, recentCandles: latest })
-        assert.equal(rejected.opening, false)
-        assert.equal(rejected.detail, '5F最新形态不符')
-        assert.equal(
-          matchesOpportunityFilter(rejected.direction, rejected.opening, true, false, false, null),
-          true,
-        )
-        assert.equal(
-          matchesOpportunityFilter(rejected.direction, rejected.opening, false, true, false, null),
-          false,
-        )
-      }
-    }
+    const input = analysis({ ema20, structure: item })
+    assert.equal(trendDirectionLabel(input), label)
+    assert.equal(trendDirection(input), direction)
   }
-})
-
-test('30F resistance and directional structures take priority over EMA', () => {
-  for (const pattern of [5, 7, 8]) {
-    assert.equal(operationDirection({ ...analysis(1, pattern, '红柱减弱'), ema20: 102 }), 'bearish')
-    assert.equal(operationDirection({ ...analysis(-1, pattern, '绿柱减弱'), ema20: 98 }), 'bullish')
-  }
-  for (const pattern of [1, 2, 3, 4, 6]) {
-    assert.equal(operationDirection({ ...analysis(1, pattern, '红柱减弱'), ema20: 102 }), 'bearish')
-    assert.equal(operationDirection({ ...analysis(-1, pattern, '绿柱减弱'), ema20: 98 }), 'bullish')
-    assert.equal(
-      operationDirection({ ...analysis(-1, pattern, '绿柱减弱'), ema20: undefined }),
-      'bullish',
-    )
-  }
-  const state = { ...analysis(1, 1, '红柱减弱'), structure: null }
-  assert.equal(operationDirection({ ...state, ema20: 101 }), 'bullish')
-  assert.equal(operationDirection({ ...state, ema20: 100 }), 'bullish')
-  assert.equal(operationDirection({ ...state, ema20: 99 }), 'bearish')
-  assert.equal(operationDirection({ ...state, ema20: undefined }), null)
-  assert.equal(operationDirection({ ...analysis(1, 7, '红柱减弱'), status: 'conflict' }), null)
+  assert.equal(trendDirection(analysis({ ema20: undefined })), null)
   assert.equal(
-    operationDirection({ ...analysis(1, 1, '红柱减弱'), status: 'insufficient', structure: null }),
-    'bearish',
-  )
-})
-
-test('segment type reflects the relationship to the current structure direction', () => {
-  assert.equal(trendSegmentLabel('bullish', 'up'), '多头趋势推动段')
-  assert.equal(trendSegmentLabel('bullish', 'down'), '多头趋势回调段')
-  assert.equal(trendSegmentLabel('bearish', 'down'), '空头趋势推动段')
-  assert.equal(trendSegmentLabel('bearish', 'up'), '空头趋势回调段')
-})
-
-test('segment trend labels distinguish resistance structures from ordinary structures', () => {
-  const base = { status: 'ready', macd: '数据不足', ema20: 100, ema120: 100 }
-  assert.equal(
-    segmentTrendLabel({ ...base, structure: { kind: 1, pattern: 1, index: 0, price: 1 } }),
-    '空头',
-  )
-  assert.equal(
-    segmentTrendLabel({ ...base, structure: { kind: -1, pattern: 1, index: 0, price: 1 } }),
+    trendDirectionLabel(analysis({ ema20: undefined, structure: structure(-1) })),
     '多头',
   )
   assert.equal(
-    segmentTrendLabel({ ...base, structure: { kind: 1, pattern: 7, index: 0, price: 1 } }),
-    '多头潜在反转',
+    trendDirectionLabel(analysis({ ema120: undefined, structure: structure(1, 7) })),
+    '多头受阻',
   )
-  assert.equal(
-    segmentTrendLabel({ ...base, structure: { kind: -1, pattern: 7, index: 0, price: 1 } }),
-    '空头潜在反转',
-  )
+  assert.equal(trendDirection(analysis({ status: 'conflict' })), null)
 })
 
-test('30F bullish and bearish setups accept both matching MACD states and both candle forms', () => {
-  for (const [kind, macds, forms, expected] of [
-    [-1, ['绿柱减弱', '红柱增强'], ['bullishEngulfing', 'longLowerShadow'], 'bullish'],
-    [1, ['红柱减弱', '绿柱增强'], ['bearishEngulfing', 'longUpperShadow'], 'bearish'],
+test('线段类型区分趋势推动、回调和潜在反转', () => {
+  for (const [trend, segment, type, expected] of [
+    ['bullish', 'up', 'continuing', '多头趋势推动段'],
+    ['bullish', 'up', 'signal', '多头趋势推动段潜在反转'],
+    ['bullish', 'down', 'continuing', '多头趋势回调段'],
+    ['bullish', 'down', 'signal', '多头趋势回调段潜在反转'],
+    ['bearish', 'down', 'continuing', '空头趋势推动段'],
+    ['bearish', 'down', 'signal', '空头趋势推动段潜在反转'],
+    ['bearish', 'up', 'continuing', '空头趋势回调段'],
+    ['bearish', 'up', 'signal', '空头趋势回调段潜在反转'],
+  ])
+    assert.equal(trendSegmentLabel(trend, segment, type), expected)
+})
+
+test('六种趋势分别按多空归类，预备池和机会池均使用相同方向', () => {
+  for (const [ema20, item, label, direction, segmentDirection] of [
+    [101, structure(-1), '多头', 'bullish', 'up'],
+    [101, structure(-1, 7), '空头受阻', 'bullish', 'up'],
+    [99, structure(-1), '多头（空转多）', 'bullish', 'up'],
+    [99, structure(1), '空头', 'bearish', 'down'],
+    [99, structure(1, 7), '多头受阻', 'bearish', 'down'],
+    [101, structure(1), '空头（多转空）', 'bearish', 'down'],
   ]) {
-    for (const pattern of [1, 5, 7])
-      for (const macd of macds)
-        for (const form of forms) {
-          assert.equal(
-            assessThirtyMinute(analysis(kind, pattern, macd, flags({ [form]: true }))).direction,
-            expected,
-          )
-        }
+    const input = analysis({
+      ema20,
+      structure: item,
+      segmentDirection,
+      segmentType: 'continuing',
+      recentCandles: [signal(direction)],
+    })
+    assert.equal(trendDirectionLabel(input), label)
+    assert.equal(trendDirection(input), direction)
+    assert.equal(assessThirtyMinute(input).direction, direction)
+    assert.equal(assessFiveMinute(input), direction)
+    const combined = concludeOpportunity(input, input)
+    assert.equal(combined.direction, direction)
+    assert.equal(combined.openingDirection, direction)
+    assert.equal(
+      matchesOpportunityFilter(combined.direction, combined.opening, true, true, false, null),
+      true,
+    )
   }
 })
 
-test('preparation does not require MACD but requires matching candle direction', () => {
-  assert.equal(
-    assessThirtyMinute(analysis(-1, 1, '绿柱增强', flags({ bullishEngulfing: true }))).direction,
-    'bullish',
-  )
-  assert.equal(
-    assessThirtyMinute(analysis(-1, 1, '绿柱减弱', flags({ bearishEngulfing: true }))).direction,
-    null,
-  )
-  assert.equal(assessThirtyMinute(analysis(1, 1, '绿柱增强', flags())).direction, null)
-  assert.equal(
-    assessThirtyMinute({
-      ...analysis(-1, 1, '绿柱减弱', flags({ bullishEngulfing: true })),
-      structure: null,
-    }).direction,
-    'bullish',
-  )
-})
-
-test('the newest closed signal must match direction while volume can belong to any of the three', () => {
-  for (const [kind, direction] of [
-    [-1, 'bullish'],
-    [1, 'bearish'],
+test('预备池仅接受推动延续或回调潜在反转，并要求对应方向放量', () => {
+  for (const [direction, ema20, forward, reverse] of [
+    ['bullish', 101, 'up', 'down'],
+    ['bearish', 99, 'down', 'up'],
   ]) {
-    const opposite = direction === 'bullish' ? 'bearish' : 'bullish'
-    const state = {
-      ...analysis(kind, 1, '数据不足'),
-      recentCandles: [
-        { [direction]: true, volume: 'normal' },
-        { [opposite]: true, volume: 'high' },
-        { [direction]: true, volume: 'extreme' },
-      ],
+    for (const [segmentDirection, segmentType, expected] of [
+      [forward, 'continuing', direction],
+      [forward, 'signal', null],
+      [reverse, 'continuing', null],
+      [reverse, 'signal', direction],
+    ]) {
+      const input = analysis({
+        ema20,
+        segmentDirection,
+        segmentType,
+        recentCandles: [signal(direction)],
+      })
+      assert.equal(assessThirtyMinute(input).direction, expected)
     }
-    assert.equal(assessThirtyMinute(state).direction, direction)
+    const opposite = direction === 'bullish' ? 'bearish' : 'bullish'
+    const input = analysis({
+      ema20,
+      segmentDirection: forward,
+      recentCandles: [
+        signal(direction, 'normal'),
+        signal(opposite, 'high'),
+        signal(direction, 'extreme'),
+      ],
+    })
+    assert.equal(assessThirtyMinute(input).direction, direction)
     assert.equal(
       assessThirtyMinute({
-        ...state,
-        recentCandles: [{ [opposite]: true, volume: 'normal' }, ...state.recentCandles],
+        ...input,
+        recentCandles: [signal(direction, 'normal'), signal(opposite)],
       }).direction,
       null,
     )
     assert.equal(
       assessThirtyMinute({
-        ...state,
-        recentCandles: [{ [direction]: true, [opposite]: true, volume: 'high' }],
+        ...input,
+        recentCandles: [{ bullish: true, bearish: true, volume: 'high' }],
       }).direction,
       null,
     )
-  }
-})
-
-test('bullish opportunities require a high-volume bullish marker among recent signals', () => {
-  const state = analysis(-1, 1, '红柱增强', flags())
-  const signal = (bullish, volume) => ({ bullish, volume })
-  for (const volume of ['high', 'extreme']) {
-    const history = [signal(true, 'normal'), signal(true, volume), signal(false, 'high')]
-    assert.equal(assessThirtyMinute({ ...state, recentCandles: history }).label, '多头机会')
     assert.equal(
-      concludeOpportunity({ ...state, recentCandles: history }, analysis(-1, 1, '红柱增强')).label,
-      '开多机会',
+      assessThirtyMinute({ ...input, recentCandles: [signal(direction, 'unavailable')] }).label,
+      '30F成交量数据不足',
     )
   }
-  assert.equal(
-    assessThirtyMinute({ ...state, recentCandles: [signal(true, 'normal'), signal(false, 'high')] })
-      .label,
-    '暂无机会',
-  )
-  assert.equal(
-    assessThirtyMinute({ ...state, recentCandles: [signal(true, 'unavailable')] }).label,
-    '30F成交量数据不足',
-  )
-  assert.equal(assessThirtyMinute({ ...state, recentCandles: [] }).label, '暂无机会')
 })
 
-test('conflicting directions, errors and unavailable volume cannot confirm an opportunity', () => {
-  const thirty = analysis(1, 1, '红柱减弱', flags({ longUpperShadow: true }))
-  assert.equal(assessThirtyMinute({ ...thirty, status: 'conflict' }).label, '30F信号冲突')
-  assert.equal(
-    assessThirtyMinute({ ...thirty, recentCandles: [{ bearish: true, volume: 'unavailable' }] })
-      .label,
-    '30F成交量数据不足',
-  )
-  assert.equal(
-    assessThirtyMinute({ ...analysis(-1, 1, '绿柱减弱'), status: 'error' }).label,
-    '30F行情异常',
-  )
-})
-
-test('5F structure matches direction including resistance, and rejects errors', () => {
-  for (const pattern of [1, 5, 7, 8]) {
-    assert.equal(matchesFiveMinuteStructure(analysis(-1, pattern, '红柱增强'), 'bullish'), true)
-    assert.equal(matchesFiveMinuteStructure(analysis(1, pattern, '绿柱增强'), 'bearish'), true)
-    assert.equal(matchesFiveMinuteStructure(analysis(1, pattern, '红柱增强'), 'bullish'), false)
+test('机会池独立使用 5F 趋势和最新形态', () => {
+  for (const [ema20, item, direction] of [
+    [101, null, 'bullish'],
+    [99, structure(-1, 7), 'bullish'],
+    [99, null, 'bearish'],
+    [101, structure(1, 7), 'bearish'],
+  ]) {
+    const five = analysis({ ema20, structure: item, recentCandles: [signal(direction, 'normal')] })
+    assert.equal(assessFiveMinute(five), direction)
+    assert.equal(
+      assessFiveMinute({ ...five, recentCandles: [{ bullish: true, bearish: true }] }),
+      direction,
+    )
+    assert.equal(assessFiveMinute({ ...five, status: 'error' }), null)
+    const result = concludeOpportunity(analysis({ status: 'error' }), five)
+    assert.equal(result.direction, null)
+    assert.equal(result.openingDirection, direction)
+    assert.equal(result.opening, true)
+    assert.equal(
+      matchesOpportunityFilter(result.direction, result.opening, false, true, false, null),
+      true,
+    )
+    assert.equal(
+      matchesOpportunityFilter(result.direction, result.opening, true, true, false, null),
+      false,
+    )
   }
-  assert.equal(
-    matchesFiveMinuteStructure(
-      { ...analysis(-1, 1, '绿柱减弱'), status: 'insufficient' },
-      'bullish',
-    ),
-    false,
-  )
 })
 
-test('opening opportunity requires both the full 30F setup and matching 5F structure', () => {
-  const bullish = analysis(-1, 7, '绿柱减弱', flags({ bullishEngulfing: true }))
-  const bearish = analysis(1, 5, '红柱减弱', flags({ longUpperShadow: true }))
-  assert.equal(concludeOpportunity(bullish, analysis(-1, 5, '数据不足')).label, '开多机会')
-  assert.equal(concludeOpportunity(bearish, analysis(1, 7, '数据不足')).label, '开空机会')
-  assert.equal(concludeOpportunity(bullish, analysis(1, 1, '红柱增强')).label, '多头机会')
-  assert.equal(
-    concludeOpportunity({ ...bullish, macd: '绿柱增强' }, analysis(-1, 1, '红柱增强')).label,
-    '开多机会',
-  )
-  assert.equal(
-    concludeOpportunity({ ...bullish, recentCandles: [] }, analysis(-1, 1, '红柱增强')).label,
-    '暂无机会',
+test('两个池同时勾选取交集，ADX 独立过滤', () => {
+  for (const [direction, opening, preparationFilter, openingFilter, expected] of [
+    [null, false, false, false, true],
+    ['bullish', false, true, false, true],
+    [null, true, false, true, true],
+    [null, true, true, true, false],
+    ['bearish', false, true, true, false],
+    ['bearish', true, true, true, true],
+  ]) {
+    assert.equal(
+      matchesOpportunityFilter(direction, opening, preparationFilter, openingFilter, false, null),
+      expected,
+    )
+    assert.equal(
+      matchesOpportunityFilter(
+        direction,
+        opening,
+        preparationFilter,
+        openingFilter,
+        true,
+        '低位发散',
+      ),
+      expected,
+    )
+    assert.equal(
+      matchesOpportunityFilter(
+        direction,
+        opening,
+        preparationFilter,
+        openingFilter,
+        true,
+        '高位收敛',
+      ),
+      false,
+    )
+  }
+})
+
+test('30F 和 5F 的结论分别显示，包括不同方向和独立加载状态', () => {
+  const thirty = analysis({ recentCandles: [signal('bullish')] })
+  const five = analysis({ ema20: 99, recentCandles: [signal('bearish')] })
+  const result = concludeOpportunity(thirty, five)
+  assert.deepEqual(result.preparation, { direction: 'bullish', label: '多头机会' })
+  assert.deepEqual(result.openingResult, { direction: 'bearish', label: '开空机会' })
+  assert.deepEqual(assessFiveMinuteResult({ ...five, status: 'loading' }), {
+    direction: null,
+    label: '5F加载中',
+  })
+  const failed = concludeOpportunity({ ...thirty, status: 'error' }, five)
+  assert.equal(failed.preparation.label, '30F行情异常')
+  assert.equal(failed.openingResult.label, '开空机会')
+})
+
+test('最近形态按 K 线去重，保留最新三根及对应成交量', () => {
+  const flags = (values = {}) => ({
+    rawBullishEngulfing: false,
+    rawBearishEngulfing: false,
+    bullishEngulfing: false,
+    bearishEngulfing: false,
+    longUpperShadow: false,
+    longLowerShadow: false,
+    shadowReady: true,
+    ...values,
+  })
+  const bars = [1, 2, 3, 4].map((time) => ({ time }))
+  const items = selectCandleHistory(
+    bars,
+    [
+      flags({ bullishEngulfing: true }),
+      flags({ longLowerShadow: true }),
+      flags({ bearishEngulfing: true }),
+      flags({ bullishEngulfing: true, longUpperShadow: true }),
+    ],
+    ['high', 'normal', 'extreme', 'normal'],
   )
   assert.deepEqual(
-    concludeOpportunity(bullish, { ...analysis(-1, 1, '红柱增强'), status: 'error' }),
-    { direction: 'bullish', opening: false, label: '多头机会', detail: '5F行情异常' },
+    items.map((item) => item.time),
+    [4, 3, 2],
   )
-})
-
-test('operation pool requires matching 5F structure but accepts every 30F MACD state', () => {
-  const macdStates = ['红柱增强', '红柱减弱', '绿柱增强', '绿柱减弱', '无连续变化', '数据不足']
-  for (const [kind, marker, openingLabel] of [
-    [-1, 'bullishEngulfing', '开多机会'],
-    [1, 'bearishEngulfing', '开空机会'],
-  ]) {
-    for (const macd of macdStates) {
-      const thirty = analysis(kind, 1, macd, flags({ [marker]: true }))
-      for (const pattern of [1, 5, 7, 8]) {
-        const result = concludeOpportunity(thirty, analysis(kind, pattern, '数据不足'))
-        assert.equal(result.label, openingLabel)
-        assert.equal(
-          matchesOpportunityFilter(result.direction, result.opening, false, true, false, null),
-          true,
-        )
-        assert.equal(
-          matchesOpportunityFilter(result.direction, result.opening, true, false, false, null),
-          true,
-        )
-        assert.equal(
-          matchesOpportunityFilter(result.direction, result.opening, true, true, false, null),
-          true,
-        )
-      }
-      const noStructure = concludeOpportunity(thirty, analysis(-kind, 1, '数据不足'))
-      assert.equal(noStructure.opening, false)
-      assert.equal(
-        matchesOpportunityFilter(
-          noStructure.direction,
-          noStructure.opening,
-          false,
-          true,
-          false,
-          null,
-        ),
-        false,
-      )
-      const noPreparation = concludeOpportunity(
-        { ...thirty, recentCandles: [] },
-        analysis(kind, 1, '数据不足'),
-      )
-      assert.equal(noPreparation.opening, false)
-      assert.equal(
-        matchesOpportunityFilter(
-          noPreparation.direction,
-          noPreparation.opening,
-          false,
-          true,
-          false,
-          null,
-        ),
-        false,
-      )
-    }
-  }
-})
-
-test('opening conclusion follows the 30F structure ahead of the EMA direction', () => {
-  const bull = {
-    ...analysis(-1, 1, '绿柱减弱', flags({ longLowerShadow: true })),
-    ema20: 99,
-    ema120: 100,
-  }
-  const bear = {
-    ...analysis(1, 1, '红柱减弱', flags({ longUpperShadow: true })),
-    ema20: 101,
-    ema120: 100,
-  }
-  assert.equal(concludeOpportunity(bull, analysis(-1, 8, '数据不足')).label, '开多机会')
-  assert.equal(concludeOpportunity(bear, analysis(1, 8, '数据不足')).label, '开空机会')
-  assert.equal(
-    concludeOpportunity(
-      { ...bull, structure: null, status: 'insufficient', ema20: 100 },
-      analysis(-1, 1, '数据不足'),
-    ).label,
-    '开多机会',
-  )
-  assert.equal(
-    concludeOpportunity(
-      { ...bull, structure: { kind: 1, pattern: 8 } },
-      analysis(-1, 1, '数据不足'),
-    ).label,
-    '暂无机会',
-  )
-  assert.equal(
-    concludeOpportunity(bull, { ...analysis(-1, 8, '数据不足'), status: 'insufficient' }).label,
-    '多头机会',
-  )
-})
-
-test('ADX filters displayed rows independently of opportunity conclusions', () => {
-  for (const [kind, macd, candle, direction] of [
-    [-1, '绿柱减弱', 'bullishEngulfing', 'bullish'],
-    [1, '红柱减弱', 'bearishEngulfing', 'bearish'],
-  ]) {
-    const thirty = analysis(kind, 1, macd, flags({ [candle]: true }))
-    const five = analysis(kind, 1, macd)
-    for (const adx of [
-      '低位发散',
-      '高位发散',
-      '超低位沉寂',
-      '低位收敛',
-      '高位收敛',
-      null,
-      undefined,
-    ]) {
-      const conclusion = concludeOpportunity({ ...thirty, adx }, five)
-      assert.equal(conclusion.direction, direction)
-      assert.equal(conclusion.label, kind === -1 ? '开多机会' : '开空机会')
-      const allowed = ['低位发散', '高位发散', '超低位沉寂'].includes(adx)
-      for (const [opportunitiesOnly, openingsOnly] of [
-        [false, false],
-        [true, false],
-        [false, true],
-        [true, true],
-      ]) {
-        assert.equal(
-          matchesOpportunityFilter(direction, true, opportunitiesOnly, openingsOnly, false, adx),
-          true,
-        )
-        assert.equal(
-          matchesOpportunityFilter(direction, true, opportunitiesOnly, openingsOnly, true, adx),
-          allowed,
-        )
-      }
-    }
-  }
-  assert.equal(matchesOpportunityFilter(null, false, false, false, true, '低位发散'), true)
-  assert.equal(matchesOpportunityFilter(null, false, true, false, true, '低位发散'), false)
-})
-
-test('filter checkboxes include entry signals within directional opportunities', () => {
-  for (const direction of ['bullish', 'bearish']) {
-    assert.equal(matchesOpportunityFilter(direction, false, false, false, false, null), true)
-    assert.equal(matchesOpportunityFilter(direction, false, true, false, false, null), true)
-    assert.equal(matchesOpportunityFilter(direction, true, true, false, false, null), true)
-    assert.equal(matchesOpportunityFilter(direction, false, false, true, false, null), false)
-    assert.equal(matchesOpportunityFilter(direction, true, false, true, false, null), true)
-    assert.equal(matchesOpportunityFilter(direction, false, true, true, false, null), false)
-    assert.equal(matchesOpportunityFilter(direction, false, true, true, true, '低位发散'), false)
-    assert.equal(matchesOpportunityFilter(direction, true, true, true, false, null), true)
-  }
-  assert.equal(matchesOpportunityFilter(null, false, false, false, false, null), true)
-  assert.equal(matchesOpportunityFilter(null, false, true, false, false, null), false)
-  assert.equal(matchesOpportunityFilter(null, false, false, true, false, null), false)
-})
-
-test('both opportunity filters use the recent high-volume bullish condition', () => {
-  const thirty = {
-    ...analysis(-1, 1, '绿柱减弱'),
-    recentCandles: [{ bullish: true, volume: 'high' }],
-  }
-  const longStructure = analysis(-1, 1, '红柱增强')
-  const shortStructure = analysis(1, 1, '红柱增强')
-  for (const [history, five, directionalVisible, openingVisible] of [
-    [thirty.recentCandles, longStructure, true, true],
-    [thirty.recentCandles, shortStructure, true, false],
-    [[{ bullish: true, volume: 'normal' }], longStructure, false, false],
-    [[{ bullish: false, volume: 'high' }], longStructure, false, false],
-  ]) {
-    const conclusion = concludeOpportunity({ ...thirty, recentCandles: history }, five)
-    assert.equal(
-      matchesOpportunityFilter(conclusion.direction, conclusion.opening, true, false, false, null),
-      directionalVisible,
-    )
-    assert.equal(
-      matchesOpportunityFilter(conclusion.direction, conclusion.opening, false, true, false, null),
-      openingVisible,
-    )
-  }
-})
-
-test('both filters require a high-volume bearish marker and only openings need 5F confirmation', () => {
-  const thirty = analysis(1, 1, '绿柱增强')
-  const bars = [{ time: 1 }, { time: 2 }, { time: 3 }, { time: 4 }]
-  for (const marker of ['bearishEngulfing', 'longUpperShadow']) {
-    for (const [volume, fifthKind, expired, label] of [
-      ['high', 1, false, '开空机会'],
-      ['extreme', 1, false, '开空机会'],
-      ['high', -1, false, '空头机会'],
-      ['normal', 1, false, '暂无机会'],
-      ['high', 1, true, '暂无机会'],
-    ]) {
-      const signals = [
-        flags({ [marker]: true }),
-        flags({ bearishEngulfing: true }),
-        flags({ bearishEngulfing: true }),
-        flags({ rawBearishEngulfing: true, bearishEngulfing: expired }),
-      ]
-      const recentCandles = selectCandleHistory(bars, signals, [
-        volume,
-        'normal',
-        'normal',
-        'normal',
-      ])
-      const result = concludeOpportunity(
-        { ...thirty, recentCandles },
-        analysis(fifthKind, 5, '数据不足'),
-      )
-      assert.equal(result.label, label)
-      assert.equal(
-        matchesOpportunityFilter(result.direction, result.opening, true, false, false, null),
-        label !== '暂无机会',
-      )
-      assert.equal(
-        matchesOpportunityFilter(result.direction, result.opening, false, true, false, null),
-        label === '开空机会',
-      )
-    }
-  }
-})
-
-test('both filters use only the last three displayed markers and their own volumes', () => {
-  const bars = Array.from({ length: 5 }, (_, index) => ({ time: index + 1 }))
-  for (const marker of ['bullishEngulfing', 'longLowerShadow']) {
-    const signals = [
-      flags({ [marker]: true }),
-      flags({ rawBullishEngulfing: true }),
-      flags({ longUpperShadow: true }),
-      flags({ bullishEngulfing: true }),
-      flags(),
-    ]
-    const volumes = ['high', 'normal', 'normal', 'normal', 'normal']
-    const thirty = analysis(-1, 1, '绿柱减弱')
-    const five = analysis(-1, 5, '数据不足')
-    for (const expected of [true, false]) {
-      const recentCandles = selectCandleHistory(bars, signals, volumes)
-      const result = concludeOpportunity({ ...thirty, recentCandles }, five)
-      assert.equal(result.label, expected ? '开多机会' : '暂无机会')
-      assert.equal(
-        matchesOpportunityFilter(result.direction, result.opening, true, false, false, null),
-        expected,
-      )
-      assert.equal(
-        matchesOpportunityFilter(result.direction, result.opening, false, true, false, null),
-        expected,
-      )
-      signals[4] = flags({ bullishEngulfing: true })
-    }
-  }
+  assert.equal(items[0].bullish, true)
+  assert.equal(items[0].bearish, true)
+  assert.equal(items[1].volume, 'extreme')
 })

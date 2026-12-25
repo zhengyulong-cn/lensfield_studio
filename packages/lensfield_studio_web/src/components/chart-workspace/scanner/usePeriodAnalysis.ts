@@ -112,6 +112,7 @@ export type PeriodAnalysis = {
   candleStatus?: string
   conclusion: ConclusionAnalysis
   segmentDirection?: 'up' | 'down'
+  segmentType?: 'continuing' | 'signal'
 }
 
 function analyze(
@@ -188,9 +189,11 @@ function analyze(
     macd,
     adx: adxState,
     recentCandles: isThirtyMinute ? closedSignals : watchlist ? [] : candleHistory(bars),
-    ...((isThirtyMinute || watchlist) && {
-      ema20: calculateEma(bars, 20).at(-1)?.value,
-      ema120: calculateEma(bars, 120).at(-1)?.value,
+    ema20: calculateEma(bars, 20).at(-1)?.value,
+    ema120: calculateEma(bars, 120).at(-1)?.value,
+    ...((developing.type === 'signal' || developing.type === 'continuing') && {
+      segmentDirection: developing.direction,
+      segmentType: developing.type,
     }),
   }
   const adx = isThirtyMinute
@@ -203,6 +206,10 @@ function analyze(
     structureKind,
     developing: state,
     segmentDirection: 'direction' in developing ? developing.direction : undefined,
+    segmentType:
+      developing.type === 'signal' || developing.type === 'continuing'
+        ? developing.type
+        : undefined,
     macd,
     adx,
     conclusion,
