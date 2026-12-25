@@ -22,28 +22,35 @@ function drawFill(
 ) {
   const { x, y } = point
   if (x < -4 || x > width + 4 || y < 0 || y > height) return
-  ctx.font = '600 11px system-ui, sans-serif'
-  const w = Math.ceil(ctx.measureText(text).width) + 12
+
+  ctx.font = '600 10px KaiTi, STKaiti, "楷体", serif'
+  const w = Math.ceil(ctx.measureText(text).width) + 8
   const left = Math.max(1, Math.min(width - w - 1, side === 'left' ? x - gap - w : x + gap))
-  const top = Math.max(1, Math.min(height - 21, y - 10))
+  const top = Math.max(1, Math.min(height - 17, y - 8))
+
   ctx.fillStyle = color
   ctx.strokeStyle = color
   ctx.lineWidth = 1.5
+
   ctx.beginPath()
   ctx.moveTo(x, y)
-  ctx.lineTo(side === 'left' ? left + w : left, top + 10)
+  ctx.lineTo(side === 'left' ? left + w : left, top + 8)
   ctx.stroke()
+
   ctx.beginPath()
-  ctx.roundRect(left, top, w, 20, 4)
+  ctx.roundRect(left, top, w, 16, 4)
   ctx.fill()
+
   ctx.fillStyle = 'white'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(text, left + w / 2, top + 10)
+  ctx.fillText(text, left + w / 2, top + 8)
+
   ctx.beginPath()
   ctx.arc(x, y, 4.5, 0, Math.PI * 2)
   ctx.fillStyle = color
   ctx.fill()
+
   ctx.strokeStyle = 'white'
   ctx.stroke()
 }
@@ -110,7 +117,7 @@ export function attachTradeReviews(
               drawFill(
                 ctx,
                 a,
-                `开${long ? '多' : '空'} ${open.price.toFixed(2)}`,
+                `${long ? '多' : '空'}`,
                 long ? '#b91c1c' : '#047857',
                 'left',
                 gap,
@@ -121,7 +128,7 @@ export function attachTradeReviews(
               drawFill(
                 ctx,
                 b,
-                `平仓 ${close.price.toFixed(2)}`,
+                `平`,
                 '#1e293b',
                 'right',
                 gap,
