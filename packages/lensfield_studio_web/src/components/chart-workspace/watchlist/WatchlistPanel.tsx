@@ -262,7 +262,6 @@ function SortableWatchlistItem({
       onAdd={() => {}}
       onMove={onMove}
       onRemove={onRemove}
-      onLineAlert={() => {}}
     >
       <div ref={targetRef} data-watchlist-symbol={code} className="min-w-0">
         <div

@@ -123,7 +123,7 @@ export function useWatchlists(): WatchlistData & { pending: boolean } {
             break
           case 'rename':
             path = `/${command.id}`
-            method = 'PUT'
+            method = 'PATCH'
             body = { name: command.name }
             break
           case 'delete':

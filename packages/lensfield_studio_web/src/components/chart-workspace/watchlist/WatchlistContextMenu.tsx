@@ -11,7 +11,7 @@ type Props = {
   onAdd: (id: number, symbol: string) => void
   onMove: (from: number, to: number, symbol: string) => void
   onRemove: (id: number, symbol: string) => void
-  onLineAlert: () => void
+  onLineAlert?: () => void
 }
 
 export default function WatchlistContextMenu({
@@ -70,9 +70,11 @@ export default function WatchlistContextMenu({
               从此列表移除
             </ContextMenu.Item>
           )}
-          <ContextMenu.Item className="watchlist-menu-item" onSelect={onLineAlert}>
-            画线预警
-          </ContextMenu.Item>
+          {onLineAlert && (
+            <ContextMenu.Item className="watchlist-menu-item" onSelect={onLineAlert}>
+              画线预警
+            </ContextMenu.Item>
+          )}
           {targets.length === 0 && (
             <ContextMenu.Label className="watchlist-menu-label">
               {currentListId === undefined ? '请先创建列表' : '没有其他列表'}
