@@ -12,6 +12,21 @@ export function sortForReview(trades: Trade[]) {
   )
 }
 
+export function filterReviewContract(
+  trades: Trade[],
+  selected: Trade | undefined,
+  enabled: boolean,
+  resolve: (code: string) => string | null | undefined,
+) {
+  if (!enabled || !selected) return trades
+  const symbol = resolve(selected.contract)?.toLowerCase()
+  const code = selected.contract.trim().toLowerCase()
+  return trades.filter((trade) => {
+    const candidate = resolve(trade.contract)?.toLowerCase()
+    return symbol && candidate ? symbol === candidate : trade.contract.trim().toLowerCase() === code
+  })
+}
+
 /** Include expired contracts that only exist in the stored K-line catalogue. */
 export function reviewSymbols(contracts: Contract[], stored: ContractRef[]) {
   const index = new Map<string, string | null>()

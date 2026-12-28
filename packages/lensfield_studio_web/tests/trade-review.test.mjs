@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { reviewSymbols, sortForReview } from '../src/features/trade-records/review.ts'
+import {
+  filterReviewContract,
+  reviewSymbols,
+  sortForReview,
+} from '../src/features/trade-records/review.ts'
 import { reviewRange, reviewWarning } from '../src/components/chart-workspace/review/review.ts'
 
 const trade = (open, close) => ({
@@ -42,6 +46,31 @@ test('匹配大小写、交易所前缀及已过期的历史合约，不猜测�
   assert.equal(resolve('A.x'), '["A","x"]')
   assert.equal(resolve('X'), null)
   assert.equal(resolve('unknown'), undefined)
+})
+
+test('复盘仅筛选选中合约，同时兼容交易所前缀和大小写', () => {
+  const resolve = reviewSymbols(
+    [],
+    [
+      { exchange: 'DCE', contract: 'jm2705' },
+      { exchange: 'CZCE', contract: 'FG701' },
+    ],
+  )
+  const rows = [
+    { id: 1, contract: 'jm2705' },
+    { id: 2, contract: 'dce.JM2705' },
+    { id: 3, contract: 'FG701' },
+  ]
+  assert.equal(filterReviewContract(rows, rows[0], false, resolve), rows)
+  assert.equal(filterReviewContract(rows, undefined, true, resolve), rows)
+  assert.deepEqual(
+    filterReviewContract(rows, rows[0], true, resolve).map((row) => row.id),
+    [1, 2],
+  )
+  assert.deepEqual(
+    filterReviewContract(rows, rows[2], true, resolve).map((row) => row.id),
+    [3],
+  )
 })
 
 test('复盘短交易居中显示 150 根，前后不足时平移窗口，精确覆盖 150 根的持仓', () => {

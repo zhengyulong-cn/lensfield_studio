@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Select, Spinner } from '@radix-ui/themes'
+import { Button, Checkbox, Select, Spinner } from '@radix-ui/themes'
 import { Cross2Icon, Pencil1Icon, ReaderIcon, ReloadIcon } from '@radix-ui/react-icons'
 import { IconAction, interactive } from '../../components/chart-workspace/controls'
 import type { ContractData } from '../../components/chart-workspace/types'
@@ -8,7 +8,7 @@ import { request } from '../../apis/request'
 import type { KlineStats } from '../data-management/contracts'
 import { accountsQuery, tradesQuery } from './api'
 import { displayNumber, displayTime, selectedAccount, type Trade } from './model'
-import { reviewSymbols, sortForReview } from './review'
+import { filterReviewContract, reviewSymbols, sortForReview } from './review'
 import TradeDialog from './TradeDialog'
 import TradeTags from './TradeTags'
 
@@ -56,6 +56,7 @@ export default function TradeReviewPanel({
 }: Props) {
   const [accountId, setAccountId] = useState(selected?.account_id)
   const [editor, setEditor] = useState<Trade | null>(null)
+  const [currentContractOnly, setCurrentContractOnly] = useState(false)
   const accounts = useQuery(accountsQuery)
   const account = selectedAccount(accounts.data ?? [], accountId)
   const records = useQuery({ ...tradesQuery(account?.id ?? 0), enabled: !!account })
@@ -68,6 +69,7 @@ export default function TradeReviewPanel({
     [contracts.items, stored.data],
   )
   const trades = useMemo(() => sortForReview(records.data ?? []), [records.data])
+  const visibleTrades = filterReviewContract(trades, selected, currentContractOnly, resolve)
   const failed = accounts.isError ? accounts : records.isError ? records : null
   async function refreshRecords() {
     const result = await records.refetch()
@@ -101,27 +103,42 @@ export default function TradeReviewPanel({
             </IconAction>
           </span>
         </div>
-        {account && (
-          <Select.Root
-            value={String(account.id)}
-            onValueChange={(id) => {
-              setAccountId(Number(id))
-              onClear()
-            }}
+        <div className="flex flex-col gap-2">
+          {account && (
+            <Select.Root
+              value={String(account.id)}
+              onValueChange={(id) => {
+                setAccountId(Number(id))
+                setCurrentContractOnly(false)
+                onClear()
+              }}
+            >
+              <Select.Trigger aria-label="复盘账户" className="w-full! cursor-pointer!" />
+              <Select.Content position="popper" color="teal">
+                {accounts.data?.map((item) => (
+                  <Select.Item key={item.id} value={String(item.id)}>
+                    <span className="block max-w-60 truncate">
+                      {item.name} · {item.account}
+                      {item.is_default ? ' · 默认' : ''}
+                    </span>
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select.Root>
+          )}
+          <label
+            className={`flex min-h-8 items-center gap-2 rounded-md px-2 text-xs leading-5 transition-colors ${selected ? 'cursor-pointer text-slate-600 hover:bg-slate-50' : 'cursor-not-allowed text-slate-400'}`}
           >
-            <Select.Trigger aria-label="复盘账户" className="w-full! cursor-pointer!" />
-            <Select.Content position="popper" color="teal">
-              {accounts.data?.map((item) => (
-                <Select.Item key={item.id} value={String(item.id)}>
-                  <span className="block max-w-60 truncate">
-                    {item.name} · {item.account}
-                    {item.is_default ? ' · 默认' : ''}
-                  </span>
-                </Select.Item>
-              ))}
-            </Select.Content>
-          </Select.Root>
-        )}
+            <Checkbox
+              color="teal"
+              size="1"
+              checked={!!selected && currentContractOnly}
+              disabled={!selected}
+              onCheckedChange={(checked) => setCurrentContractOnly(checked === true)}
+            />
+            只显示当前选中合约
+          </label>
+        </div>
       </header>
       {failed ? (
         <div role="alert" className="space-y-3 p-5 text-center text-sm text-slate-500">
@@ -142,13 +159,13 @@ export default function TradeReviewPanel({
         <>
           <div className="flex justify-between border-b border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-500">
             <span>平仓时间倒序</span>
-            <span>{trades.length} 笔</span>
+            <span>{visibleTrades.length} 笔</span>
           </div>
           <div
             key={account?.id}
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]"
           >
-            {trades.map((trade) => {
+            {visibleTrades.map((trade) => {
               const long = trade.direction === 'long'
               const profit = trade.profit ?? 0
               const symbol = resolve(trade.contract)
