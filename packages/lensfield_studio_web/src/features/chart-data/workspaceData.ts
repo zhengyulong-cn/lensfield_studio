@@ -158,11 +158,34 @@ export function useWatchlists(): WatchlistData & { pending: boolean } {
     },
     [queryClient],
   )
+  const saveContracts = useCallback(
+    async (original: WatchlistData['lists'], updated: WatchlistData['lists']) => {
+      const changes = updated.flatMap((list) => {
+        const before = original.find((item) => item.id === list.id)
+        if (!before || JSON.stringify(before.symbols) === JSON.stringify(list.symbols)) return []
+        return [
+          {
+            id: list.id,
+            original: before.symbols.map(contractRef),
+            contracts: list.symbols.map(contractRef),
+          },
+        ]
+      })
+      if (!changes.length) return
+      await watchlistRequest('/contracts', {
+        method: 'PUT',
+        body: JSON.stringify({ lists: changes }),
+      })
+      await queryClient.invalidateQueries({ queryKey: ['watchlists'] })
+    },
+    [queryClient],
+  )
   return {
     lists: query.data ?? [],
     pending: query.isPending,
     error: error || (query.isError ? '自选列表加载失败，请检查后端连接。' : ''),
     change,
+    saveContracts,
     subscribeQuotes,
   }
 }

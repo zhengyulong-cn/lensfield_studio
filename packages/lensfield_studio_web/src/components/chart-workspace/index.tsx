@@ -179,6 +179,7 @@ function WorkspaceContent({
           }
           onRemove={(id, value) => void watchlists.change({ type: 'remove', id, symbol: value })}
           subscribeQuotes={watchlists.subscribeQuotes}
+          saveContracts={watchlists.saveContracts}
           opportunityFeed={opportunityFeed}
           ordering={ordering}
           onReorder={async (id, movedSymbol, targetIndex) => {

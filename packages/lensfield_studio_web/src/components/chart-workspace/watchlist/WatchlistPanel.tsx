@@ -2,6 +2,7 @@ import {
   Cross2Icon,
   DragHandleDots2Icon,
   Pencil1Icon,
+  MixerHorizontalIcon,
   PlusIcon,
   StarIcon,
   TrashIcon,
@@ -15,6 +16,7 @@ import type { Watchlist } from '../watchlists'
 import { contractLabel } from '../watchlists'
 import type { Contract, Quote, WatchlistData } from '../types'
 import WatchlistContextMenu from './WatchlistContextMenu'
+import WatchlistManager from './WatchlistManager'
 
 export type WatchlistPanelProps = {
   contracts: Contract[]
@@ -32,6 +34,7 @@ export type WatchlistPanelProps = {
   onReorder: (id: number, symbol: string, targetIndex: number) => void
   ordering: boolean
   subscribeQuotes: WatchlistData['subscribeQuotes']
+  saveContracts: WatchlistData['saveContracts']
 }
 
 export default function WatchlistPanel({
@@ -50,7 +53,9 @@ export default function WatchlistPanel({
   onReorder,
   ordering,
   subscribeQuotes,
+  saveContracts,
 }: WatchlistPanelProps) {
+  const [managing, setManaging] = useState(false)
   const [quoteState, setQuoteState] = useState<{ key: string; quotes: Record<string, Quote> }>({
     key: '',
     quotes: {},
@@ -112,6 +117,9 @@ export default function WatchlistPanel({
           </span>
         </div>
         <div className="flex items-center">
+          <IconAction label="管理自选合约" onClick={() => setManaging(true)}>
+            <MixerHorizontalIcon />
+          </IconAction>
           <IconAction label="新建自选列表" onClick={onCreateList}>
             <PlusIcon />
           </IconAction>
@@ -204,6 +212,14 @@ export default function WatchlistPanel({
           )}
         </div>
       </DragDropProvider>
+      {managing && (
+        <WatchlistManager
+          lists={lists}
+          contracts={contracts}
+          save={saveContracts}
+          onClose={() => setManaging(false)}
+        />
+      )}
     </div>
   )
 }

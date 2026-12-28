@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +35,27 @@ class MoveSymbol(Symbol):
     target_list_id: int | None = Field(default=None, gt=0)
     target_index: int | None = Field(default=None, ge=0)
 
+class ListUpdate(BaseModel):
+    id: int = Field(gt=0)
+    original: list[Symbol]
+    contracts: list[Symbol]
+
+    @model_validator(mode="after")
+    def unique_contracts(self):
+        for items in (self.original, self.contracts):
+            if len({(item.exchange, item.contract) for item in items}) != len(items):
+                raise ValueError("自选列表中不能包含重复合约")
+        return self
+
+class BatchUpdate(BaseModel):
+    lists: list[ListUpdate] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def unique_lists(self):
+        if len({item.id for item in self.lists}) != len(self.lists):
+            raise ValueError("不能重复提交自选列表")
+        return self
+
 
 async def lock_list(session: AsyncSession, list_id: int):
     row = (await session.execute(select(watchlists).where(watchlists.c.id == list_id).with_for_update())).mappings().one_or_none()
@@ -62,6 +83,26 @@ async def create_watchlist(body: ListName, session: Session):
         await session.rollback()
         raise HTTPException(409, "列表名称已存在") from exc
     return {"id": result.inserted_primary_key[0], "name": body.name, "contracts": []}
+
+@router.put("/contracts")
+async def update_contracts(body: BatchUpdate, session: Session):
+    ids = sorted(item.id for item in body.lists)
+    rows = (await session.execute(
+        select(watchlists).where(watchlists.c.id.in_(ids)).order_by(watchlists.c.id).with_for_update()
+    )).mappings().all()
+    by_id = {row["id"]: row for row in rows}
+    if len(by_id) != len(ids):
+        raise HTTPException(409, "自选列表已发生变化，请重新打开管理窗口")
+    for item in body.lists:
+        if by_id[item.id]["contracts"] != [symbol.model_dump() for symbol in item.original]:
+            raise HTTPException(409, "自选列表已发生变化，请重新打开管理窗口")
+    for item in body.lists:
+        await session.execute(
+            update(watchlists).where(watchlists.c.id == item.id)
+            .values(contracts=[symbol.model_dump() for symbol in item.contracts])
+        )
+    await session.commit()
+    return {"updated": len(ids)}
 
 
 @router.patch("/{list_id}")

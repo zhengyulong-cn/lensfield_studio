@@ -39,6 +39,7 @@ export type WatchlistData = {
   lists: Watchlist[]
   error: string
   change: (command: WatchlistCommand) => Promise<void>
+  saveContracts: (original: Watchlist[], updated: Watchlist[]) => Promise<void>
   subscribeQuotes: (
     symbols: string[],
     onQuote: (symbol: string, quote: Quote) => void,
