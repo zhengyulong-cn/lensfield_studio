@@ -369,6 +369,7 @@ export default function KlineChart({
       }}
       onPointerDownCapture={(event) => {
         if (lineAlertSelecting || selectingReplay || replayActive || event.button !== 0) return
+        if (event.target instanceof Element && event.target.closest('[role="toolbar"]')) return
         const rect = containerRef.current?.getBoundingClientRect()
         const series = seriesRef.current
         if (!rect || !series || !priceLines?.length) return

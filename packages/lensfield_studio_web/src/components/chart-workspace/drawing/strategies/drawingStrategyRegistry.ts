@@ -10,6 +10,7 @@ import { segmentDrawingStrategy } from './SegmentDrawingStrategy'
 import { fibonacciDrawingStrategy } from './FibonacciDrawingStrategy'
 import { targetLineDrawingStrategy } from './TargetLineDrawingStrategy'
 import { polylineDrawingStrategy } from './PolylineDrawingStrategy'
+import { textDrawingStrategy } from './TextDrawingStrategy'
 import type { TwoPointDrawingStrategy, TwoPointDrawingTool } from './types'
 
 export class DrawingStrategyRegistry {
@@ -19,6 +20,7 @@ export class DrawingStrategyRegistry {
     const strategies: TwoPointDrawingStrategy[] = [
       segmentDrawingStrategy,
       polylineDrawingStrategy,
+      textDrawingStrategy,
       arrowSegmentDrawingStrategy,
       arrowUpDrawingStrategy,
       arrowDownDrawingStrategy,

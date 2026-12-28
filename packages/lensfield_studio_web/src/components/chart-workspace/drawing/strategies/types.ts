@@ -25,6 +25,7 @@ export type TwoPointDrawingTool =
   | 'segment'
   | 'short_position'
   | 'target_line'
+  | 'text'
 
 export type TwoPointDrawing = {
   end: DrawingPoint
@@ -35,6 +36,8 @@ export type TwoPointDrawing = {
     upperPrice: number
   }
   points?: DrawingPoint[]
+  text?: string
+  fontSize?: number
   start: DrawingPoint
   tool: TwoPointDrawingTool
 }

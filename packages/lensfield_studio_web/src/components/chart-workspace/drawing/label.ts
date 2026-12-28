@@ -33,16 +33,16 @@ export function drawDrawingLabels(
   const occupied: Bounds[] = []
   context.save()
   context.scale(horizontalPixelRatio, verticalPixelRatio)
-  context.font = '500 12px Inter, ui-sans-serif, system-ui, sans-serif'
+  context.font = '500 10px Inter, ui-sans-serif, system-ui, sans-serif'
   context.textAlign = 'center'
   context.textBaseline = 'middle'
   for (const label of [...labels].sort(
     (first, second) => Number(!!second.priority) - Number(!!first.priority),
   )) {
     if (label.x < 0 || label.x > canvasWidth || label.y < 0 || label.y > canvasHeight) continue
-    const lineHeight = 16
-    const width = Math.max(...label.lines.map((line) => context.measureText(line).width)) + 12
-    const height = label.lines.length * lineHeight + 6
+    const lineHeight = 14
+    const width = Math.max(...label.lines.map((line) => context.measureText(line).width)) + 8
+    const height = label.lines.length * lineHeight + 4
     const top =
       label.anchor === 'top'
         ? label.y
@@ -75,7 +75,7 @@ export function drawDrawingLabels(
     context.fill()
     context.fillStyle = textColor(label.accent)
     label.lines.forEach((line, index) =>
-      context.fillText(line, left + width / 2, top + 3 + lineHeight * (index + 0.5)),
+      context.fillText(line, left + width / 2, top + 2 + lineHeight * (index + 0.5)),
     )
   }
   context.restore()

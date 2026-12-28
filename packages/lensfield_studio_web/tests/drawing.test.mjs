@@ -142,7 +142,7 @@ test('绘图标签适配不同像素比并保持在画布内', () => {
     { lines: ['止盈 100.00'], x: 295, y: 30, accent: '#dc2626', anchor: 'bottom' },
   )
   assert.deepEqual(scales[0], [2, 1.5])
-  assert.match(context.font, /12px/)
+  assert.match(context.font, /10px/)
   const [left, top, width] = rectangles[0]
   assert.ok(left >= 0 && left + width <= 300)
   assert.ok(top >= 0)

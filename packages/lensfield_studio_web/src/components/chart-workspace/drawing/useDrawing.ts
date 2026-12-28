@@ -84,7 +84,11 @@ export function useDrawing(
           }
           render()
         } else if (!startRef.current) {
-          if (current.tool === 'arrow_up' || current.tool === 'arrow_down') {
+          if (
+            current.tool === 'arrow_up' ||
+            current.tool === 'arrow_down' ||
+            current.tool === 'text'
+          ) {
             const item = primitive.create(current.tool, crypto.randomUUID(), point, point)
             current.add({ ...item, symbol, period, crossPeriod: current.crossPeriod })
             current.setSelected(item.id)

@@ -12,6 +12,7 @@ import {
   TrashIcon,
   ThickArrowUpIcon,
   ThickArrowDownIcon,
+  FontRomanIcon,
 } from '@radix-ui/react-icons'
 import ConfirmDialog from '../../ConfirmDialog'
 import PolylineIcon from '../../icons/PolylineIcon'
@@ -39,6 +40,7 @@ const groups: {
       { id: 'arrow_segment', label: '箭头线段', icon: ArrowTopRightIcon },
       { id: 'arrow_up', label: '向上箭头', icon: ThickArrowUpIcon },
       { id: 'arrow_down', label: '向下箭头', icon: ThickArrowDownIcon },
+      { id: 'text', label: '文本', icon: FontRomanIcon },
     ],
   },
   {

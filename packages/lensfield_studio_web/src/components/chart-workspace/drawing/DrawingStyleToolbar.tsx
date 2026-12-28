@@ -128,6 +128,7 @@ export default function DrawingStyleToolbar({
       : undefined
   if (!drawing) return null
   const style = resolveStyle(drawing)
+  const isText = drawing.tool === 'text'
   const isPosition = drawing.tool === 'long_position' || drawing.tool === 'short_position'
   const hasFill =
     isPosition ||
@@ -146,10 +147,38 @@ export default function DrawingStyleToolbar({
       className="absolute bottom-8 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-lg shadow-slate-900/10"
     >
       <ColorPicker
-        label="边框色"
+        label={isText ? '文字颜色' : '边框色'}
         value={style.borderColor}
         onChange={(borderColor) => change({ borderColor })}
       />
+      {isText && (
+        <>
+          <TextField.Root
+            aria-label="文本内容"
+            placeholder="输入文本"
+            size="1"
+            color="teal"
+            value={drawing.text ?? ''}
+            maxLength={200}
+            onChange={(event) => state.update(drawing.id, { text: event.target.value })}
+            className="w-40!"
+          />
+          <Select.Root
+            size="1"
+            value={String(drawing.fontSize ?? 14)}
+            onValueChange={(value) => state.update(drawing.id, { fontSize: Number(value) })}
+          >
+            <Select.Trigger aria-label="字体大小" className="cursor-pointer!" />
+            <Select.Content color="teal" position="popper" side="top">
+              {[10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48].map((size) => (
+                <Select.Item key={size} value={String(size)}>
+                  {size} px
+                </Select.Item>
+              ))}
+            </Select.Content>
+          </Select.Root>
+        </>
+      )}
       {hasFill && (
         <ColorPicker
           label={isPosition ? '盈利区填充' : '填充色'}
@@ -164,20 +193,22 @@ export default function DrawingStyleToolbar({
           onChange={(secondaryFillColor) => change({ secondaryFillColor })}
         />
       )}
-      <Select.Root
-        size="1"
-        value={String(style.borderWidth)}
-        onValueChange={(value) => change({ borderWidth: Number(value) })}
-      >
-        <Select.Trigger aria-label="边框粗细" className="cursor-pointer!" />
-        <Select.Content color="teal" position="popper" side="top">
-          {[1, 2, 3, 4, 5, 6].map((width) => (
-            <Select.Item key={width} value={String(width)}>
-              {width} px
-            </Select.Item>
-          ))}
-        </Select.Content>
-      </Select.Root>
+      {!isText && (
+        <Select.Root
+          size="1"
+          value={String(style.borderWidth)}
+          onValueChange={(value) => change({ borderWidth: Number(value) })}
+        >
+          <Select.Trigger aria-label="边框粗细" className="cursor-pointer!" />
+          <Select.Content color="teal" position="popper" side="top">
+            {[1, 2, 3, 4, 5, 6].map((width) => (
+              <Select.Item key={width} value={String(width)}>
+                {width} px
+              </Select.Item>
+            ))}
+          </Select.Content>
+        </Select.Root>
+      )}
       <Tooltip content="删除绘图" side="top">
         <button
           type="button"

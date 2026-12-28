@@ -39,7 +39,7 @@ export class TargetLineDrawingStrategy extends LineDrawingStrategy {
     context.restore()
     context.save()
     context.scale(horizontalPixelRatio, verticalPixelRatio)
-    context.font = '500 12px Inter, ui-sans-serif, system-ui, sans-serif'
+    context.font = '500 10px Inter, ui-sans-serif, system-ui, sans-serif'
     context.textAlign = 'left'
     context.textBaseline = 'top'
     context.fillStyle = color
@@ -48,14 +48,14 @@ export class TargetLineDrawingStrategy extends LineDrawingStrategy {
       (first, second) => coordinate(first) - coordinate(second),
     )) {
       const y = coordinate(ratio)
-      if (y - previousY < 14) continue
+      if (y - previousY < 12) continue
       const text =
         ratio === 0
           ? drawing.start.price.toFixed(2)
           : ratio === 1
             ? drawing.end.price.toFixed(2)
             : `${((ratio - 1) * 100).toFixed(2)}%`
-      context.fillText(text, left + 4, y + 3, Math.max(0, width - 8))
+      context.fillText(text, left + 3, y + 2, Math.max(0, width - 6))
       previousY = y
     }
     context.restore()
