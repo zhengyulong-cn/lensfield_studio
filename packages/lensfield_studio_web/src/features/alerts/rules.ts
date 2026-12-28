@@ -35,3 +35,22 @@ export function positionLines(rules: Rule[], symbol: string, now: number) {
     ]
   })
 }
+
+export function alertPriceLines(rules: Rule[], symbol: string, now: number) {
+  const active = rules.filter(
+    (rule) =>
+      contractKey(rule) === symbol &&
+      (rule.kind === 'price_up' || rule.kind === 'price_down' || rule.kind === 'price_cross') &&
+      !rule.triggered &&
+      !isExpired(rule, now) &&
+      Number.isFinite(Number(rule.config.price)),
+  )
+  return active.map((rule) => ({
+    id: rule.id,
+    title: `预警线：${Number(rule.config.price).toFixed(2)}`,
+    price: Number(rule.config.price),
+    color:
+      rule.kind === 'price_up' ? '#dc2626' : rule.kind === 'price_down' ? '#16a34a' : '#d97706',
+    dashed: true,
+  }))
+}

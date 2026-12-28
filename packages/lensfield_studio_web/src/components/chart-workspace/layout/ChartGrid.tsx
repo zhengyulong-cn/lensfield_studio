@@ -13,6 +13,10 @@ type Props = {
   markets: Record<number, ChartMarketData>
   replayMode: 'off' | 'selecting' | 'active'
   onReplayModeChange: (mode: 'off' | 'selecting' | 'active') => void
+  lineAlertSelecting: boolean
+  onLineAlertCancel: () => void
+  onCreatePriceAlert: (kind: 'price_up' | 'price_down', price: number) => void
+  onUpdatePriceAlert: (id: number, price: number) => void
 }
 
 export default function ChartGrid({
@@ -23,6 +27,10 @@ export default function ChartGrid({
   markets,
   replayMode,
   onReplayModeChange,
+  lineAlertSelecting,
+  onLineAlertCancel,
+  onCreatePriceAlert,
+  onUpdatePriceAlert,
 }: Props) {
   const crosshairSync = useMemo(() => createCrosshairSync(), [])
   const visiblePanels = layout.panels.slice(0, layoutCounts[layout.layout])
@@ -54,6 +62,10 @@ export default function ChartGrid({
             onSelect={() => onLayoutAction({ type: 'select', id: panel.id })}
             crosshairSync={layout.layout === 'single' ? undefined : crosshairSync}
             panelId={panel.id}
+            lineAlertSelecting={lineAlertSelecting && panel.id === activeId}
+            onLineAlertCancel={onLineAlertCancel}
+            onCreatePriceAlert={onCreatePriceAlert}
+            onUpdatePriceAlert={onUpdatePriceAlert}
           />
           {layout.layout !== 'single' && panel.id === activeId && (
             <div

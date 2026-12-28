@@ -31,6 +31,10 @@ class PriceConfig(ConfigBase):
     price: Amount
 
 
+class PriceUpdate(ConfigBase):
+    price: Amount
+
+
 class ChannelConfig(ConfigBase):
     lower_price: Amount
     upper_price: Amount
@@ -119,6 +123,33 @@ async def edit_rule(rule_id: int, body: Rule, request: Request, session: Session
     await session.commit()
     await request.app.state.alerts.refresh()
     return {"id": rule_id}
+
+
+@router.patch("/{rule_id}/price")
+async def move_price_rule(rule_id: int, body: PriceUpdate, request: Request, session: Session):
+    rules = repo.rules
+    rule = (await session.execute(
+        select(rules).where(rules.c.id == rule_id).with_for_update()
+    )).mappings().one_or_none()
+    if rule is None:
+        raise HTTPException(404, "监控已删除，请刷新列表")
+    if rule["kind"] not in {"price_up", "price_down", "price_cross"}:
+        raise HTTPException(422, "只有价格预警支持拖动修改")
+    config = dict(rule["config"] or {})
+    config["price"] = format(body.price, ".2f")
+    now = repo.now()
+    await session.execute(
+        update(rules).where(rules.c.id == rule_id).values(
+            config=config,
+            reset_at=now,
+            expires_at=now + timedelta(days=rule["days"]),
+            triggered=False,
+            revision=rules.c.revision + 1,
+        )
+    )
+    await session.commit()
+    await request.app.state.alerts.refresh()
+    return {"id": rule_id, "price": config["price"]}
 
 
 @router.patch("/{rule_id}/enabled", status_code=204)

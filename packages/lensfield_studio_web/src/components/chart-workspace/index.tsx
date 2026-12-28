@@ -41,6 +41,8 @@ export type ChartWorkspaceProps = {
     onExit: () => void
     renderPanel: (close: () => void) => ReactNode
   }
+  onCreatePriceAlert: (symbol: string, kind: 'price_up' | 'price_down', price: number) => void
+  onUpdatePriceAlert: (id: number, price: number) => void
 }
 
 export default function ChartWorkspace(props: ChartWorkspaceProps) {
@@ -62,6 +64,8 @@ function WorkspaceContent({
   opportunityFeed,
   renderAlerts,
   review,
+  onCreatePriceAlert,
+  onUpdatePriceAlert,
 }: ChartWorkspaceProps) {
   const drawingState = useDrawings()
   const contracts = contractData.items
@@ -83,6 +87,7 @@ function WorkspaceContent({
   const [ordering, setOrdering] = useState(false)
   const [nameDialog, setNameDialog] = useState<{ id?: number; name: string } | null>(null)
   const [deleteList, setDeleteList] = useState<number | null>(null)
+  const [lineAlertSelecting, setLineAlertSelecting] = useState(false)
   const lists = watchlists.lists
   const selectedListId = lists.some((list) => list.id === activeListId)
     ? activeListId
@@ -130,6 +135,7 @@ function WorkspaceContent({
             onAdd={(id, value) => void watchlists.change({ type: 'add', id, symbol: value })}
             onMove={() => {}}
             onRemove={() => {}}
+            onLineAlert={() => setLineAlertSelecting(true)}
           >
             <div className="isolate flex min-h-0 min-w-0 flex-1 flex-col">
               <ChartGrid
@@ -140,6 +146,13 @@ function WorkspaceContent({
                 markets={markets}
                 replayMode={replayMode}
                 onReplayModeChange={setReplayMode}
+                lineAlertSelecting={lineAlertSelecting}
+                onLineAlertCancel={() => setLineAlertSelecting(false)}
+                onCreatePriceAlert={(kind, price) => {
+                  setLineAlertSelecting(false)
+                  onCreatePriceAlert(symbol, kind, price)
+                }}
+                onUpdatePriceAlert={onUpdatePriceAlert}
               />
             </div>
           </WatchlistContextMenu>

@@ -13,7 +13,7 @@ import type {
   Logical,
   Time,
 } from 'lightweight-charts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { updateIndicators } from './indicators/chart'
 import type { IndicatorHandles } from './indicators/chart'
 import DevelopingStructureStatus from './indicators/segment/DevelopingStructureStatus'
@@ -24,7 +24,13 @@ import { useDrawing } from '../drawing/useDrawing'
 import DrawingStyleToolbar from '../drawing/DrawingStyleToolbar'
 
 export type KlineChartData = CandlestickData<Time> & { volume?: number; hold?: number }
-export type PriceLine = { title: string; price: number; color: string; dashed: boolean }
+export type PriceLine = {
+  id?: number
+  title: string
+  price: number
+  color: string
+  dashed: boolean
+}
 
 type KlineChartProps = {
   symbol: string
@@ -38,6 +44,10 @@ type KlineChartProps = {
   selectingReplay?: boolean
   replayActive?: boolean
   onReplaySelect?: (index: number) => void
+  lineAlertSelecting?: boolean
+  onLineAlertCancel?: () => void
+  onCreatePriceAlert?: (kind: 'price_up' | 'price_down', price: number) => void
+  onUpdatePriceAlert?: (id: number, price: number) => void
   onReplayCancel?: () => void
   crosshairSync?: CrosshairSync
   onCrosshairTime?: (time: Time | null) => void
@@ -76,6 +86,10 @@ export default function KlineChart({
   selectingReplay = false,
   replayActive = false,
   onReplaySelect,
+  lineAlertSelecting = false,
+  onLineAlertCancel,
+  onCreatePriceAlert,
+  onUpdatePriceAlert,
   onReplayCancel,
   crosshairSync,
   onCrosshairTime,
@@ -88,6 +102,12 @@ export default function KlineChart({
   const fittedRef = useRef(false)
   const indicatorSeriesRef = useRef<IndicatorHandles>(new Map())
   const [selection, setSelection] = useState<{ index: number; x: number } | null>(null)
+  const [alertPrice, setAlertPrice] = useState<number | null>(null)
+  const [draggedLine, setDraggedLine] = useState<{ id: number; price: number } | null>(null)
+  const dragLineRef = useRef<{ id: number; pointerId: number } | null>(null)
+  const effectivePriceLines = priceLines?.map((line) =>
+    draggedLine && draggedLine.id === line.id ? { ...line, price: draggedLine.price } : line,
+  )
   const wasReplayingRef = useRef(false)
   const dataRef = useRef(data)
 
@@ -166,9 +186,9 @@ export default function KlineChart({
 
   useEffect(() => {
     const series = seriesRef.current
-    if (!series || !priceLines?.length) return
-    const prices = priceLines.map(({ price }) => price)
-    const lines = priceLines.map(({ dashed, ...options }) =>
+    if (!series || !effectivePriceLines?.length) return
+    const prices = effectivePriceLines.map(({ price }) => price)
+    const lines = effectivePriceLines.map(({ id: _id, dashed, ...options }) =>
       series.createPriceLine({
         ...options,
         lineWidth: 1,
@@ -194,7 +214,7 @@ export default function KlineChart({
       for (const line of lines) series.removePriceLine(line)
       series.applyOptions({ autoscaleInfoProvider: null })
     }
-  }, [priceLines])
+  }, [effectivePriceLines])
 
   useEffect(() => {
     dataRef.current = data
@@ -265,6 +285,29 @@ export default function KlineChart({
     return x === null ? null : { index, x }
   }
 
+  function alertPriceAt(clientY: number) {
+    const rect = containerRef.current?.getBoundingClientRect()
+    const series = seriesRef.current
+    if (!rect || !series) return null
+    const price = series.coordinateToPrice(clientY - rect.top)
+    return price !== null && Number.isFinite(price) ? price : null
+  }
+
+  function priceLineAt(clientY: number) {
+    const rect = containerRef.current?.getBoundingClientRect()
+    const series = seriesRef.current
+    if (!rect || !series || !priceLines?.length) return null
+    const y = clientY - rect.top
+    return (
+      priceLines
+        .filter((line): line is PriceLine & { id: number } => line.id !== undefined)
+        .map((line) => ({ line, y: series.priceToCoordinate(line.price) }))
+        .filter((item) => item.y !== null)
+        .map((item) => ({ line: item.line, y: Number(item.y) }))
+        .sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0] ?? null
+    )
+  }
+
   function previewSelection(clientX: number | null) {
     const next = clientX === null ? null : selectionAt(clientX)
     setSelection(next)
@@ -299,7 +342,60 @@ export default function KlineChart({
   }, [review, otherReviews])
 
   return (
-    <div className={`relative size-full ${className}`}>
+    <div
+      className={`relative size-full ${className}`}
+      onPointerMoveCapture={(event) => {
+        const drag = dragLineRef.current
+        if (drag) {
+          event.currentTarget.style.cursor = 'grabbing'
+          const rect = containerRef.current?.getBoundingClientRect()
+          const series = seriesRef.current
+          if (!rect || !series) return
+          const price = series.coordinateToPrice(event.clientY - rect.top)
+          if (price !== null && Number.isFinite(price)) setDraggedLine({ id: drag.id, price })
+          return
+        }
+        const hit = priceLineAt(event.clientY)
+        event.currentTarget.style.cursor =
+          hit &&
+          Math.abs(
+            hit.y - (event.clientY - (containerRef.current?.getBoundingClientRect().top ?? 0)),
+          ) <= 10
+            ? 'grab'
+            : ''
+      }}
+      onPointerLeave={(event) => {
+        if (!dragLineRef.current) event.currentTarget.style.cursor = ''
+      }}
+      onPointerDownCapture={(event) => {
+        if (lineAlertSelecting || selectingReplay || replayActive || event.button !== 0) return
+        const rect = containerRef.current?.getBoundingClientRect()
+        const series = seriesRef.current
+        if (!rect || !series || !priceLines?.length) return
+        const y = event.clientY - rect.top
+        const hit = priceLineAt(event.clientY)
+        if (!hit || Math.abs(hit.y - y) > 10) return
+        event.stopPropagation()
+        dragLineRef.current = { id: hit.line.id, pointerId: event.pointerId }
+        event.currentTarget.style.cursor = 'grabbing'
+        event.currentTarget.setPointerCapture(event.pointerId)
+        setDraggedLine({ id: hit.line.id, price: hit.line.price })
+      }}
+      onPointerUpCapture={(event) => {
+        const drag = dragLineRef.current
+        if (!drag) return
+        const price = draggedLine?.id === drag.id ? draggedLine.price : null
+        dragLineRef.current = null
+        if (event.currentTarget.hasPointerCapture(event.pointerId))
+          event.currentTarget.releasePointerCapture(event.pointerId)
+        if (price !== null) onUpdatePriceAlert?.(drag.id, price)
+        setDraggedLine(null)
+      }}
+      onPointerCancelCapture={() => {
+        dragLineRef.current = null
+        setDraggedLine(null)
+      }}
+    >
       <div
         ref={containerRef}
         className="size-full"
@@ -345,6 +441,53 @@ export default function KlineChart({
             <span className="ml-2 border-l border-white/25 pl-2 text-slate-200">
               左键确认，右键或 Esc 取消
             </span>
+          </div>
+        </div>
+      )}
+      {lineAlertSelecting && (
+        <div
+          className="absolute inset-0 z-20 cursor-crosshair"
+          aria-label="选择画线预警价格：左键确认，右键取消"
+          onPointerMove={(event) => {
+            const rect = containerRef.current?.getBoundingClientRect()
+            const price = alertPriceAt(event.clientY)
+            setAlertPrice(price)
+            if (rect && price !== null)
+              event.currentTarget.style.setProperty(
+                '--alert-line-top',
+                String(event.clientY - rect.top) + 'px',
+              )
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            setAlertPrice(null)
+            onLineAlertCancel?.()
+          }}
+          onClick={(event) => {
+            const price = alertPriceAt(event.clientY)
+            const latest = data.at(-1)?.close
+            if (price !== null && latest !== undefined)
+              onCreatePriceAlert?.(price >= latest ? 'price_up' : 'price_down', price)
+            else onLineAlertCancel?.()
+            setAlertPrice(null)
+          }}
+          style={{ '--alert-line-top': '50%' } as CSSProperties}
+        >
+          <div
+            className="pointer-events-none absolute inset-x-0 border-t border-dashed border-amber-600"
+            style={{ top: 'var(--alert-line-top)' }}
+          />
+          {alertPrice !== null && (
+            <div
+              className="pointer-events-none absolute right-2 rounded bg-amber-600 px-2 py-1 text-xs font-semibold text-white shadow-sm"
+              style={{ top: 'var(--alert-line-top)', transform: 'translateY(-50%)' }}
+            >
+              {alertPrice.toFixed(2)}
+            </div>
+          )}
+          <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-md bg-slate-900/90 px-3 py-1.5 text-xs text-white shadow-md">
+            左键创建价格预警，右键取消
           </div>
         </div>
       )}

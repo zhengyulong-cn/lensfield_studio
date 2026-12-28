@@ -2,7 +2,7 @@ import { Spinner } from '@radix-ui/themes'
 import ChartWorkspace from '../components/chart-workspace'
 import { useMemo, useReducer, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChartMarketData, WatchlistData } from '../components/chart-workspace/types'
 import {
   contractKey,
@@ -14,11 +14,11 @@ import { useContracts, useWatchlists } from '../features/chart-data/workspaceDat
 import { opportunityFeed } from '../features/chart-data/opportunityFeed'
 import TradeReviewPanel from '../features/trade-records/TradeReviewPanel'
 import AlertPanel from '../features/alerts/AlertPanel'
-import { positionLines, rulesQuery } from '../features/alerts/rules'
+import { alertPriceLines, positionLines, rulesQuery } from '../features/alerts/rules'
 import type { Trade } from '../features/trade-records/model'
 import { tradesQuery } from '../features/trade-records/api'
 import { reviewSymbols } from '../features/trade-records/review'
-import { request } from '../apis/request'
+import { request, saveJson } from '../apis/request'
 import type { KlineStats } from '../features/data-management/contracts'
 import {
   initialLayoutState,
@@ -47,6 +47,7 @@ export default function Charts() {
 
 function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
   const [searchParams, setSearchParams] = useSearchParams()
+  const queryClient = useQueryClient()
   const urlExchange = searchParams.get('exchange')?.trim()
   const urlContract = searchParams.get('contract')?.trim()
   const urlSymbol =
@@ -101,7 +102,13 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
   )
   const rules = useQuery({ ...rulesQuery, refetchInterval: 30000 })
   const lines = useMemo(
-    () => (trade ? undefined : positionLines(rules.data ?? [], symbol, rules.dataUpdatedAt)),
+    () =>
+      trade
+        ? undefined
+        : [
+            ...positionLines(rules.data ?? [], symbol, rules.dataUpdatedAt),
+            ...alertPriceLines(rules.data ?? [], symbol, rules.dataUpdatedAt),
+          ],
     [rules.data, rules.dataUpdatedAt, symbol, trade],
   )
   const markets: Record<number, ChartMarketData> = {
@@ -124,6 +131,25 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
   function selectContract(value: string) {
     exitReview()
     updateContractUrl(value)
+  }
+  async function createPriceAlert(
+    targetSymbol: string,
+    kind: 'price_up' | 'price_down',
+    price: number,
+  ) {
+    const ref = contractRef(targetSymbol)
+    await saveJson('/alerts', 'POST', {
+      ...ref,
+      kind,
+      frequency: 'once',
+      days: 3,
+      config: { price: price.toFixed(2) },
+    })
+    await queryClient.invalidateQueries({ queryKey: rulesQuery.queryKey })
+  }
+  async function updatePriceAlert(id: number, price: number) {
+    await saveJson('/alerts/' + id + '/price', 'PATCH', { price: price.toFixed(2) })
+    await queryClient.invalidateQueries({ queryKey: rulesQuery.queryKey })
   }
   return (
     <ChartWorkspace
@@ -164,6 +190,8 @@ function ChartsContent({ watchlists }: { watchlists: WatchlistData }) {
       contracts={contracts}
       watchlists={watchlists}
       opportunityFeed={opportunityFeed}
+      onCreatePriceAlert={createPriceAlert}
+      onUpdatePriceAlert={updatePriceAlert}
     />
   )
 }

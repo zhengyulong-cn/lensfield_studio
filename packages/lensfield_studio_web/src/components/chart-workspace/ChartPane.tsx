@@ -26,6 +26,10 @@ type Props = {
   onSelect: () => void
   crosshairSync?: CrosshairSync
   panelId: number
+  lineAlertSelecting: boolean
+  onLineAlertCancel: () => void
+  onCreatePriceAlert: (kind: 'price_up' | 'price_down', price: number) => void
+  onUpdatePriceAlert: (id: number, price: number) => void
 }
 
 export default function ChartPane({
@@ -41,6 +45,10 @@ export default function ChartPane({
   onSelect,
   crosshairSync,
   panelId,
+  lineAlertSelecting,
+  onLineAlertCancel,
+  onCreatePriceAlert,
+  onUpdatePriceAlert,
 }: Props) {
   return (
     <ChartPaneContent
@@ -57,6 +65,10 @@ export default function ChartPane({
       onSelect={onSelect}
       crosshairSync={crosshairSync}
       panelId={panelId}
+      lineAlertSelecting={lineAlertSelecting}
+      onLineAlertCancel={onLineAlertCancel}
+      onCreatePriceAlert={onCreatePriceAlert}
+      onUpdatePriceAlert={onUpdatePriceAlert}
     />
   )
 }
@@ -74,6 +86,10 @@ function ChartPaneContent({
   onSelect,
   crosshairSync,
   panelId,
+  lineAlertSelecting,
+  onLineAlertCancel,
+  onCreatePriceAlert,
+  onUpdatePriceAlert,
 }: Props) {
   const [replay, setReplay] = useState<ReplayState | null>(null)
   const [crosshairTime, setCrosshairTime] = useState<KlineChartData['time'] | null>(null)
@@ -266,6 +282,10 @@ function ChartPaneContent({
             selectingReplay={replayMode === 'selecting'}
             replayActive={replaying}
             onReplayCancel={() => onReplayModeChange('off')}
+            lineAlertSelecting={lineAlertSelecting}
+            onLineAlertCancel={onLineAlertCancel}
+            onCreatePriceAlert={onCreatePriceAlert}
+            onUpdatePriceAlert={onUpdatePriceAlert}
             onReplaySelect={(index) => {
               setReplay(startReplay(candles, index))
               onReplayModeChange('active')

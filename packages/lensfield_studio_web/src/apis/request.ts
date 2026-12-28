@@ -51,7 +51,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   return body as T
 }
 
-export function saveJson<T>(path: string, method: 'POST' | 'PUT', data: unknown) {
+export function saveJson<T>(path: string, method: 'POST' | 'PUT' | 'PATCH', data: unknown) {
   return request<T>(path, {
     method,
     headers: { 'Content-Type': 'application/json' },
