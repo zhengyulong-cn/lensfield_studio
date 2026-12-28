@@ -10,7 +10,8 @@ import {
 import { request } from '../../apis/request'
 import { shiftMonth } from '../trade-records/analysis/trade-day'
 import { press } from '../trade-records/FormDialog'
-import { currentTradeDay, moveDate } from './model'
+import { currentTradeDay } from './model'
+import { calendarWeekdays, moveWeekday } from './journal-date'
 
 type Props = { day: string; onChange: (day: string) => void }
 
@@ -21,8 +22,6 @@ function Calendar({ day, onChange }: Props) {
     queryFn: ({ signal }) => request<string[]>('/review-journals', { signal }),
   })
   const saved = new Set(dates.data)
-  const first = month + '-01'
-  const start = (new Date(first).getUTCDay() + 6) % 7
   return (
     <div className="w-64">
       <div className="mb-3 flex items-center justify-between">
@@ -48,14 +47,13 @@ function Calendar({ day, onChange }: Props) {
           <ChevronRightIcon />
         </IconButton>
       </div>
-      <div className="grid grid-cols-7 text-center text-xs tabular-nums">
-        {Array.from('一二三四五六日', (name) => (
+      <div className="grid grid-cols-5 text-center text-xs tabular-nums">
+        {Array.from('一二三四五', (name) => (
           <span key={name} className="pb-1 text-slate-500">
             {name}
           </span>
         ))}
-        {Array.from({ length: 42 }, (_, i) => {
-          const date = moveDate(first, i - start)
+        {calendarWeekdays(month).map((date) => {
           const hasEntry = saved.has(date)
           return (
             <button
@@ -101,12 +99,12 @@ export default function JournalDate(props: Props) {
   return (
     <div className="flex items-center gap-1">
       <IconButton
-        aria-label="前一天"
+        aria-label="前一个工作日"
         size="2"
         variant="ghost"
         color="gray"
         className={press}
-        onClick={() => onChange(moveDate(day, -1))}
+        onClick={() => onChange(moveWeekday(day, -1))}
       >
         <ChevronLeftIcon />
       </IconButton>
@@ -136,12 +134,12 @@ export default function JournalDate(props: Props) {
         </Popover.Content>
       </Popover.Root>
       <IconButton
-        aria-label="后一天"
+        aria-label="后一个工作日"
         size="2"
         variant="ghost"
         color="gray"
         className={press}
-        onClick={() => onChange(moveDate(day, 1))}
+        onClick={() => onChange(moveWeekday(day, 1))}
       >
         <ChevronRightIcon />
       </IconButton>

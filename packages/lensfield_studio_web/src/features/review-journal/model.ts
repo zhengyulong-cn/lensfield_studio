@@ -22,12 +22,6 @@ export function belongsToDay(trade: Trade, day: string) {
   return tradeDays(trade).includes(day)
 }
 
-export function moveDate(day: string, offset: number) {
-  const date = new Date(day + 'T00:00:00Z')
-  date.setUTCDate(date.getUTCDate() + offset)
-  return date.toISOString().slice(0, 10)
-}
-
 export async function journalPayload(draft: Draft) {
   const { trades, missed, restrained, discipline, conclusion } = draft
   for (const item of [...missed, ...restrained]) {
