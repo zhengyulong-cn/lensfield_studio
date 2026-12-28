@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Badge, Button, Spinner, Switch, Tabs } from '@radix-ui/themes'
+import { Badge, Button, Checkbox, Spinner, Switch, Tabs } from '@radix-ui/themes'
 import {
   BellIcon,
   Cross2Icon,
@@ -27,6 +27,7 @@ import {
 import { playAlert, unlockAudio } from './sound'
 import RuleForm from './RuleForm'
 import { isExpired, rulesQuery } from './rules'
+import { calcTradeDay } from '../trade-records/analysis/trade-day'
 
 type Props = {
   symbol: string
@@ -209,22 +210,47 @@ function Rules({
 }
 
 function History({ onSelect }: Pick<Props, 'onSelect'>) {
+  const [currentDayOnly, setCurrentDayOnly] = useState(true)
+  const [tradeDay, setTradeDay] = useState(() => calcTradeDay(new Date().toISOString()))
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setTradeDay(calcTradeDay(new Date().toISOString())),
+      60_000,
+    )
+    return () => window.clearInterval(timer)
+  }, [])
   const logs = useInfiniteQuery({
-    queryKey: logsKey,
+    queryKey: [...logsKey, currentDayOnly ? tradeDay : 'all'],
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) =>
-      request<AlertLog[]>('/alerts/logs' + (pageParam ? '?before=' + pageParam : ''), { signal }),
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams()
+      if (pageParam) params.set('before', String(pageParam))
+      if (currentDayOnly) params.set('trade_day', tradeDay)
+      const query = params.toString()
+      return request<AlertLog[]>('/alerts/logs' + (query ? '?' + query : ''), { signal })
+    },
     getNextPageParam: (page) => (page.length === 50 ? page.at(-1)?.id : undefined),
   })
   return (
     <div className={scroll}>
+      <label className="flex w-fit cursor-pointer items-center gap-2 px-1 py-1 text-xs text-slate-600">
+        <Checkbox
+          color="teal"
+          checked={currentDayOnly}
+          onCheckedChange={(checked) => setCurrentDayOnly(checked === true)}
+        />
+        当前交易日
+        {currentDayOnly && <span className="tabular-nums text-slate-400">{tradeDay}</span>}
+      </label>
       {logs.isPending && <Spinner />}
       {logs.error && (
         <p role="alert" className="text-sm text-red-600">
           {logs.error.message}
         </p>
       )}
-      {logs.data?.pages[0]?.length === 0 && <p className={empty}>暂无触发日志</p>}
+      {logs.data?.pages[0]?.length === 0 && (
+        <p className={empty}>{currentDayOnly ? '当前交易日暂无触发日志' : '暂无触发日志'}</p>
+      )}
       {logs.data?.pages.flat().map((log) => (
         <article key={log.id} className={card}>
           <header className="flex items-center gap-2">

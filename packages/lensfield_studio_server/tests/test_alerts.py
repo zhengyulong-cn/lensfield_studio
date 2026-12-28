@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, insert
 
 from app.infrastructure.alert_repository import logs, rules
 from app.infrastructure.dependencies import get_mysql_session
@@ -101,6 +101,31 @@ class AlertTests(unittest.TestCase):
 
     def edit(self, rule_id, **settings):
         return self.client.put(f"/alerts/{rule_id}", json=self.body(settings))
+
+    def test_log_trade_day_filter_includes_weekend_and_paginates(self):
+        async def seed():
+            async with self.client.app.state.realtime.session_factory() as session:
+                for index, timestamp in enumerate((
+                    "2026-12-18T20:59:59", "2026-12-18T21:00:00",
+                    "2026-12-19T12:00:00", "2026-12-20T12:00:00",
+                    "2026-12-21T20:59:59", "2026-12-21T21:00:00",
+                )):
+                    await session.execute(insert(logs).values(
+                        rule_id=index + 1, exchange="DCE", contract="jm2705",
+                        kind="price_up", condition="price_up", bucket=str(index),
+                        price=100, reason="test", time=datetime.fromisoformat(timestamp),
+                    ))
+                await session.commit()
+        import asyncio
+        asyncio.run(seed())
+        response = self.client.get("/alerts/logs", params={"trade_day": "2026-12-21"})
+        self.assertEqual(response.status_code, 200)
+        items = response.json()
+        self.assertEqual([item["rule_id"] for item in items], [5, 4, 3, 2])
+        page = self.client.get("/alerts/logs", params={"trade_day": "2026-12-21", "before": items[1]["id"]})
+        self.assertEqual([item["rule_id"] for item in page.json()], [3, 2])
+        self.assertEqual(len(self.client.get("/alerts/logs").json()), 6)
+        self.assertEqual(self.client.get("/alerts/logs", params={"trade_day": "2026-12-20"}).status_code, 422)
 
     def test_channel_configuration_and_reset(self):
         self.assertEqual(self.create(kind="channel_enter", lower_price=110, upper_price=100).status_code, 422)

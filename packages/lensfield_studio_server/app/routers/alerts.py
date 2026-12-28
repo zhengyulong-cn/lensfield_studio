@@ -1,5 +1,5 @@
 import asyncio
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -175,10 +175,21 @@ async def remove_rule(rule_id: int, request: Request, session: Session):
 
 
 @router.get("/logs")
-async def history(session: Session, before: int | None = Query(None, gt=0)):
+async def history(
+    session: Session,
+    before: int | None = Query(None, gt=0),
+    trade_day: date | None = None,
+):
     query = select(repo.logs).order_by(repo.logs.c.id.desc()).limit(50)
     if before:
         query = query.where(repo.logs.c.id < before)
+    if trade_day is not None:
+        if trade_day.weekday() >= 5:
+            raise HTTPException(422, "交易日须为周一至周五")
+        previous = trade_day - timedelta(days=3 if trade_day.weekday() == 0 else 1)
+        start = datetime.combine(previous, time(21))
+        end = datetime.combine(trade_day, time(21))
+        query = query.where(repo.logs.c.time >= start, repo.logs.c.time < end)
     return (await session.execute(query)).mappings().all()
 
 
