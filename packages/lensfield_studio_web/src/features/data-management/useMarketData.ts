@@ -1,13 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { request as apiRequest } from '../../apis/request'
 import { contractKey, contractRef } from '../../components/chart-workspace/watchlists'
-import { updateInBatches, type UpdateResult } from './batch-update'
 import { mergeContracts, type Instrument, type KlineStats, type Watchlist } from './contracts'
 
 const statsKey = ['market-data', 'contracts']
 const emptyLists: Watchlist[] = []
 type Notice = { message: string; failures?: string[] }
+export type SyncJob = {
+  id: string
+  kind: 'catalogue' | 'klines'
+  status: 'running' | 'completed' | 'failed' | 'interrupted'
+  phase: string
+  total: number | null
+  processed: number
+  succeeded: number
+  failed: number
+  current: string | null
+  failures: string[]
+  error: string | null
+}
 type Operation =
   | { type: 'catalogue' }
   | { type: 'delete'; key: string }
@@ -49,21 +61,26 @@ export function useMarketData() {
   )
 
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [progress, setProgress] = useState(0)
   const [saving, setSaving] = useState<Record<string, boolean>>({})
+  const jobs = useQuery({
+    queryKey: ['market-data', 'sync-job'],
+    queryFn: async ({ signal }) =>
+      (await request<{ job: SyncJob | null }>('market-data/sync-jobs/latest', { signal })).job,
+    refetchInterval: 1500,
+  })
+  const seenCompleted = useRef<string | null>(null)
+  useEffect(() => {
+    const job = jobs.data
+    if (!job || job.status === 'running' || seenCompleted.current === job.id) return
+    seenCompleted.current = job.id
+    void client.invalidateQueries({ queryKey: statsKey })
+    void client.invalidateQueries({ queryKey: ['futures-contracts'] })
+  }, [jobs.data, client])
   const operation = useMutation({
     onMutate: () => {
       setNotice(null)
-      setProgress(0)
     },
     mutationFn: async (action: Operation): Promise<Notice> => {
-      if (action.type === 'catalogue') {
-        const { synced } = await request<{ synced: number }>('futures/contracts/sync', {
-          method: 'POST',
-        })
-        await client.invalidateQueries({ queryKey: ['futures-contracts'] })
-        return { message: `已同步 ${synced} 个合约` }
-      }
       if (action.type === 'delete') {
         const { deleted } = await request<{ deleted: number }>(contractPath(action.key), {
           method: 'DELETE',
@@ -71,32 +88,25 @@ export function useMarketData() {
         await client.invalidateQueries({ queryKey: statsKey })
         return { message: `已删除 ${contractRef(action.key).contract} 的 ${deleted} 根 K 线` }
       }
-      const { succeeded, failures } = await updateInBatches(
-        action.keys,
-        async (contracts) => {
-          const result = await request<{ processed_contracts: UpdateResult[] }>(
-            'market-data/sync-batch',
-            {
-              method: 'POST',
-              body: JSON.stringify({ contracts, data_length: 10000 }),
-            },
-          )
-          return result.processed_contracts
-        },
-        setProgress,
-      )
-      await client.invalidateQueries({ queryKey: statsKey })
-      return {
-        message: failures.length
-          ? `更新成功 ${succeeded} 个，失败 ${failures.length} 个`
-          : action.keys.length === 1
-            ? `${contractRef(action.keys[0]).contract} 的 K 线已更新`
-            : `已更新 ${succeeded} 个合约的 K 线`,
-        failures,
-      }
+      await client.cancelQueries({ queryKey: ['market-data', 'sync-job'] })
+      const job = await request<SyncJob>('market-data/sync-jobs', {
+        method: 'POST',
+        body: JSON.stringify({
+          kind: action.type === 'catalogue' ? 'catalogue' : 'klines',
+          contracts: action.type === 'update' ? action.keys.map(contractRef) : [],
+          data_length: 10000,
+        }),
+      })
+      client.setQueryData(['market-data', 'sync-job'], job)
+      return { message: '' }
     },
-    onSuccess: setNotice,
-    onError: (err) => setNotice({ message: '操作失败', failures: [err.message] }),
+    onSuccess: (result) => {
+      if (result.message) setNotice(result)
+    },
+    onError: (err) => {
+      setNotice({ message: '操作失败', failures: [err.message] })
+      void client.invalidateQueries({ queryKey: ['market-data', 'sync-job'] })
+    },
   })
 
   async function setRealtime(key: string, enabled: boolean) {
@@ -138,7 +148,8 @@ export function useMarketData() {
     run: operation.mutate,
     saving,
     setRealtime,
-    progress,
+    job: jobs.data ?? null,
+    jobError: jobs.error,
     notice,
     dismiss: () => setNotice(null),
   }

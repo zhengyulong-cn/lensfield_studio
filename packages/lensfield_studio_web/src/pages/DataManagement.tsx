@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Button, Checkbox, IconButton, Spinner, TextField } from '@radix-ui/themes'
+import { Button, Checkbox, IconButton, Progress, Spinner, TextField } from '@radix-ui/themes'
 import {
   CheckCircledIcon,
   ChevronLeftIcon,
@@ -27,7 +27,8 @@ export default function DataManagement() {
     lists,
     action,
     run,
-    progress,
+    job,
+    jobError,
     notice,
     dismiss,
     saving,
@@ -42,6 +43,7 @@ export default function DataManagement() {
   const [selected, setSelected] = useState(() => new Set<string>())
   const [page, setPage] = useState(0)
   const [deleteKey, setDeleteKey] = useState<string | null>(null)
+  const [dismissedJob, setDismissedJob] = useState<string | null>(null)
   const scrollArea = useRef<HTMLDivElement>(null)
 
   const filtered = useMemo(
@@ -55,9 +57,13 @@ export default function DataManagement() {
   const start = currentPage * PAGE_SIZE
   const visible = filtered.slice(start, start + PAGE_SIZE)
   const hasFilter = Boolean(search || onlyWithKlines || watchlist)
-  const busy = !!action
+  const busy = !!action || job?.status === 'running'
   const savingSwitch = Object.keys(saving).length > 0
   const updates = action?.type === 'update' ? action.keys : []
+  const updating =
+    job?.status === 'running' && job.kind === 'klines' && job.current
+      ? rows.find((row) => `${row.exchange}.${row.contract}` === job.current)
+      : undefined
   const deleting = deleteKey ? contractRef(deleteKey) : null
 
   function goToPage(next: number) {
@@ -70,6 +76,10 @@ export default function DataManagement() {
     setOnlyWithKlines(false)
     setWatchlist(null)
     goToPage(0)
+  }
+
+  function startUpdate(keys: string[]) {
+    run({ type: 'update', keys }, { onSuccess: () => setSelected(new Set()) })
   }
 
   return (
@@ -104,8 +114,15 @@ export default function DataManagement() {
           disabled={busy || savingSwitch || loading}
           onClick={() => run({ type: 'catalogue' })}
         >
-          {action?.type === 'catalogue' ? <Spinner size="1" /> : <ReloadIcon />}
-          {action?.type === 'catalogue' ? '正在同步合约' : '同步合约列表'}
+          {action?.type === 'catalogue' ||
+          (job?.status === 'running' && job.kind === 'catalogue') ? (
+            <Spinner size="1" />
+          ) : (
+            <ReloadIcon />
+          )}
+          {action?.type === 'catalogue' || (job?.status === 'running' && job.kind === 'catalogue')
+            ? '正在同步合约'
+            : '同步合约列表'}
         </Button>
       </div>
 
@@ -179,7 +196,6 @@ export default function DataManagement() {
                 color="gray"
                 size="1"
                 className={press}
-                disabled={busy}
                 onClick={() => setSelected(new Set())}
               >
                 清空选择
@@ -190,12 +206,12 @@ export default function DataManagement() {
               color="teal"
               className={press}
               disabled={busy || savingSwitch || !chosen.length || !!error || loading}
-              onClick={() => run({ type: 'update', keys: chosen })}
+              onClick={() => startUpdate(chosen)}
             >
-              {updates.length > 1 ? (
+              {job?.status === 'running' && job.kind === 'klines' ? (
                 <>
                   <Spinner size="1" />
-                  更新中 {progress}/{updates.length}
+                  更新中 {job.processed}/{job.total}
                 </>
               ) : (
                 <>
@@ -206,6 +222,76 @@ export default function DataManagement() {
             </Button>
           </div>
         </div>
+
+        {jobError && (
+          <div
+            role="alert"
+            className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900"
+          >
+            无法获取同步任务状态，正在重试；后台任务可能仍在运行。
+          </div>
+        )}
+        {job && (job.status === 'running' || dismissedJob !== job.id) && (
+          <div className="shrink-0 border-t border-slate-100 bg-slate-50 px-4 py-3" role="status">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-slate-800">
+                {job.kind === 'catalogue' ? '合约列表同步' : 'K 线更新'} ·{' '}
+                {job.status === 'running'
+                  ? job.phase === 'saving'
+                    ? '正在保存'
+                    : job.phase === 'refreshing'
+                      ? '正在刷新订阅'
+                      : '进行中'
+                  : job.status === 'completed'
+                    ? '已完成'
+                    : '未完成'}
+              </span>
+              <span className="flex items-center gap-2 text-slate-500 tabular-nums">
+                {job.total === null
+                  ? '正在获取合约列表…'
+                  : `${job.processed} / ${job.total} · ${job.total ? Math.round((job.processed / job.total) * 100) : 0}%`}
+                {job.status !== 'running' && (
+                  <IconButton
+                    aria-label="关闭同步结果"
+                    size="1"
+                    color="gray"
+                    variant="ghost"
+                    onClick={() => setDismissedJob(job.id)}
+                  >
+                    <Cross2Icon />
+                  </IconButton>
+                )}
+              </span>
+            </div>
+            <Progress
+              className="mt-2 w-full"
+              size="1"
+              color="teal"
+              max={job.total || 1}
+              value={job.total === null ? null : job.processed}
+              aria-label="同步进度"
+            />
+            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
+              {job.kind === 'klines' && (
+                <span>
+                  成功 {job.succeeded} · 失败 {job.failed}
+                </span>
+              )}
+              {job.kind === 'catalogue' && job.status === 'completed' && (
+                <span>已同步 {job.succeeded} 个合约</span>
+              )}
+              {job.current && <span>当前：{job.current}</span>}
+              {job.error && <span className="text-red-700">{job.error}</span>}
+            </div>
+            {!!job.failures.length && (
+              <div className="mt-2 max-h-20 overflow-auto text-xs text-red-700">
+                {job.failures.map((failure, index) => (
+                  <p key={index}>{failure}</p>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {error ? (
           <div
@@ -277,10 +363,10 @@ export default function DataManagement() {
                 setSelected((current) => toggleSelection(current, keys ?? matches, checked))
               }
               busy={busy || !!error}
-              updating={updates.length === 1 ? updates[0] : null}
+              updating={updating ? contractKey(updating) : updates.length === 1 ? updates[0] : null}
               saving={saving}
               onRealtime={setRealtime}
-              onUpdate={(key) => run({ type: 'update', keys: [key] })}
+              onUpdate={(key) => startUpdate([key])}
               onDelete={setDeleteKey}
             />
           ) : (

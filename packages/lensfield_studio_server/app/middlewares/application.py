@@ -12,6 +12,7 @@ from app.services.data_provider import DataProvider
 from app.routers.router import router as api_router
 from app.services.realtime import RealtimeService
 from app.services.alerts import AlertService
+from app.services.sync_jobs import SyncJobs
 from starlette.concurrency import run_in_threadpool
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with infrastructure_lifespan(app):
         app.state.data_provider = DataProvider()
         app.state.instrument_sync_lock = asyncio.Lock()
+        app.state.sync_jobs = SyncJobs()
         app.state.realtime = RealtimeService(app.state.mysql_session_factory, app.state.redis)
         app.state.alerts = AlertService(app.state.realtime)
         try:
@@ -30,6 +32,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await app.state.realtime.start()
             yield
         finally:
+            await app.state.sync_jobs.close()
             await app.state.alerts.close()
             await app.state.realtime.close()
             await run_in_threadpool(app.state.data_provider.close)

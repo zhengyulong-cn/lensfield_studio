@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
-from typing import Any
+from typing import Any, Callable
 from decimal import Decimal, InvalidOperation
 import time
 
@@ -20,15 +20,15 @@ class TqSdkProvider:
         self._lock = Lock()
         self._closed = False
 
-    def get_active_futures(self) -> list[dict[str, Any]]:
+    def get_active_futures(self, progress: Callable[[int, int], None] | None = None) -> list[dict[str, Any]]:
         """Return non-expired futures symbols on domestic exchanges."""
         with self._lock:
             if self._closed:
                 raise RuntimeError("TqSdkProvider is closed")
-            future = self._executor.submit(self._fetch_active_futures)
+            future = self._executor.submit(self._fetch_active_futures, progress)
         return future.result()
 
-    def _fetch_active_futures(self) -> list[dict[str, Any]]:
+    def _fetch_active_futures(self, progress: Callable[[int, int], None] | None = None) -> list[dict[str, Any]]:
         with self._manager.session() as api:
             symbols = list(api.query_quotes(
                 ins_class=["FUTURE"],
@@ -37,10 +37,14 @@ class TqSdkProvider:
             ))
             if not symbols:
                 return []
+            if progress:
+                progress(0, len(symbols))
             details = {}
             for offset in range(0, len(symbols), 50):
                 info = api.query_symbol_info(symbols[offset:offset + 50])
                 details.update({row["instrument_id"]: row for _, row in info.iterrows()})
+                if progress:
+                    progress(min(offset + 50, len(symbols)), len(symbols))
             result = []
             for symbol in symbols:
                 exchange, _, contract = symbol.partition(".")

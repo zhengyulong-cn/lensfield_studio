@@ -1,6 +1,8 @@
 """Manual historical market-data synchronization."""
 
 import logging
+import asyncio
+from functools import partial
 from datetime import datetime, timezone
 from typing import Annotated
 
@@ -17,6 +19,7 @@ from app.infrastructure.market_data_repository import (
     update_realtime_setting,
 )
 from app.infrastructure.watchlist_repository import get_lists
+from app.infrastructure.future_instrument_repository import replace_active_instruments
 
 router = APIRouter(prefix="/market-data", tags=["market-data"])
 logger = logging.getLogger(__name__)
@@ -41,6 +44,74 @@ class BatchSyncRequest(BaseModel):
 
 class RealtimeSetting(BaseModel):
     enabled: bool
+
+
+class StartSyncJob(BaseModel):
+    kind: str = Field(pattern=r"^(catalogue|klines)$")
+    contracts: list[ContractRef] = Field(default_factory=list, max_length=10000)
+    data_length: int = Field(default=MAX_BARS, ge=1, le=MAX_BARS)
+
+
+@router.get('/sync-jobs/latest')
+async def latest_sync_job(request: Request):
+    return {'job': request.app.state.sync_jobs.snapshot()}
+
+
+@router.post('/sync-jobs', status_code=202)
+async def start_sync_job(body: StartSyncJob, request: Request):
+    if body.kind == 'klines' and not body.contracts:
+        raise HTTPException(422, '请选择需要更新的合约')
+    refs = list({(ref.exchange, ref.contract): ref for ref in body.contracts}.values())
+    app = request.app
+
+    async def run(job: dict):
+        if body.kind == 'catalogue':
+            loop = asyncio.get_running_loop()
+
+            def update_progress(done: int, total: int):
+                def update():
+                    if job['status'] == 'running' and job['phase'] == 'fetching':
+                        job['processed'], job['total'] = done, total
+                loop.call_soon_threadsafe(update)
+
+            job['phase'] = 'fetching'
+            async with app.state.instrument_sync_lock:
+                instruments = await run_in_threadpool(partial(app.state.data_provider.get_active_futures, progress=update_progress))
+                job['phase'] = 'saving'
+                job['total'] = len(instruments)
+                job['processed'] = len(instruments)
+                async with app.state.mysql_session_factory() as session:
+                    await replace_active_instruments(session, instruments)
+                    await session.commit()
+                job['succeeded'] = len(instruments)
+            return
+
+        job['phase'] = 'updating'
+        async with app.state.mysql_session_factory() as session:
+            for ref in refs:
+                job['current'] = f'{ref.exchange}.{ref.contract}'
+                try:
+                    await _sync_one(ref.exchange, ref.contract, body.data_length, request, session)
+                    job['succeeded'] += 1
+                except Exception as exc:
+                    await session.rollback()
+                    logger.exception('Background sync failed for %s', job['current'])
+                    detail = exc.detail if isinstance(exc, HTTPException) else '同步失败，请检查后端日志'
+                    job['failed'] += 1
+                    job['failures'].append(f"{job['current']}：{detail}")
+                finally:
+                    job['processed'] += 1
+        if job['succeeded']:
+            job['phase'] = 'refreshing'
+            try:
+                await app.state.realtime.refresh_symbols()
+            except Exception:
+                logger.exception('Subscription refresh failed after background sync')
+
+    try:
+        return app.state.sync_jobs.start(body.kind, len(refs) if body.kind == 'klines' else None, run)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 async def _sync_one(
