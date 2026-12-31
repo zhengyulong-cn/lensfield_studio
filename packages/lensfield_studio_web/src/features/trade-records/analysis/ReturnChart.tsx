@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { SegmentedControl } from '@radix-ui/themes'
-import { LineChart } from 'echarts/charts'
+import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import { init, use as registerCharts, graphic } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { TradeStats } from './statistics'
 import { money } from './format'
 
-registerCharts([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
+registerCharts([BarChart, LineChart, GridComponent, TooltipComponent, CanvasRenderer])
 
-const modes = { cumulative: '累计收益', trade: '每笔收益', daily: '每日收益' }
+const modes = { cumulative: '累计收益', daily: '每日收益' }
 type Mode = keyof typeof modes
 
 function chartPoints(stats: TradeStats, mode: Mode) {
@@ -24,10 +24,8 @@ function chartPoints(stats: TradeStats, mode: Mode) {
   }
   return stats.points.map(({ record, net, cumulative }, index) => ({
     axis: String(index + 1),
-    detail:
-      `#${record.trade.id}  ${record.trade.contract}  ·  ${record.time}\n交易日 ${record.day}` +
-      (mode === 'cumulative' ? `  ·  本笔 ${money(net, true)} 元` : ''),
-    value: mode === 'trade' ? net : cumulative,
+    detail: `#${record.trade.id}  ${record.trade.contract}  ·  ${record.time}\n交易日 ${record.day}  ·  本笔 ${money(net, true)} 元`,
+    value: cumulative,
   }))
 }
 
@@ -62,7 +60,7 @@ export default function ReturnChart({ stats }: { stats: TradeStats }) {
       },
       xAxis: {
         type: 'category',
-        boundaryGap: points.length === 1,
+        boundaryGap: !cumulative || points.length === 1,
         data: points.map((point) => point.axis),
         axisTick: { show: false },
         axisLine: { onZero: false, lineStyle: { color: '#cbd5e1' } },
@@ -75,24 +73,32 @@ export default function ReturnChart({ stats }: { stats: TradeStats }) {
         splitLine: { lineStyle: { type: 'dashed', color: '#e2e8f0' } },
       },
       series: [
-        {
-          type: 'line',
-          name: modes[mode],
-          data: points.map(({ value }) => value / 100),
-          showSymbol: points.length < 10,
-          symbol: 'circle',
-          symbolSize: 6,
-          lineStyle: { color: '#0d9488', width: 2.5 },
-          itemStyle: { color: '#0d9488' },
-          areaStyle: cumulative
-            ? {
+        cumulative
+          ? {
+              type: 'line',
+              name: modes[mode],
+              data: points.map(({ value }) => value / 100),
+              showSymbol: points.length < 10,
+              symbol: 'circle',
+              symbolSize: 6,
+              lineStyle: { color: '#0d9488', width: 2.5 },
+              itemStyle: { color: '#0d9488' },
+              areaStyle: {
                 color: new graphic.LinearGradient(0, 0, 0, 1, [
                   { offset: 0, color: 'rgba(13,148,136,0.20)' },
                   { offset: 1, color: 'rgba(13,148,136,0.015)' },
                 ]),
-              }
-            : undefined,
-        },
+              },
+            }
+          : {
+              type: 'bar',
+              name: modes[mode],
+              barMaxWidth: 30,
+              data: points.map(({ value }) => ({
+                value: value / 100,
+                itemStyle: { color: value > 0 ? '#dc2626' : value < 0 ? '#15803d' : '#94a3b8' },
+              })),
+            },
       ],
     })
     const resize = new ResizeObserver(() => chart.resize())
@@ -121,7 +127,14 @@ export default function ReturnChart({ stats }: { stats: TradeStats }) {
         </SegmentedControl.Root>
       </header>
       <p className="mt-3 flex flex-wrap items-center gap-2 px-4 text-xs text-slate-500">
-        <span className="h-0.5 w-4 rounded bg-teal-600" />
+        {mode === 'cumulative' ? (
+          <span className="h-0.5 w-4 rounded bg-teal-600" />
+        ) : (
+          <span className="flex gap-1" aria-label="盈利红色，亏损绿色">
+            <span className="size-2 rounded-sm bg-red-600" />
+            <span className="size-2 rounded-sm bg-green-700" />
+          </span>
+        )}
         {modes[mode]}（元） · 已扣手续费
         <span className="ml-auto">
           {mode === 'daily' ? '按交易日汇总' : `按平仓顺序 · ${stats.points.length} 笔`}
@@ -131,7 +144,7 @@ export default function ReturnChart({ stats }: { stats: TradeStats }) {
         <div
           ref={container}
           role="img"
-          aria-label={modes[mode] + '折线图，单位为元'}
+          aria-label={modes[mode] + (mode === 'daily' ? '柱状图' : '折线图') + '，单位为元'}
           className="my-2 min-h-72 flex-1 sm:min-h-80"
         />
       ) : (

@@ -17,6 +17,14 @@ export type TradingDay = {
 
 const cents = (amount: number) => Math.round(amount * 100)
 
+/** Daily net is stored in cents; initial capital is in yuan. */
+export function dailyReturn(day: TradingDay | undefined, capital: number | null): number | null {
+  const initial = Number(capital)
+  if (capital === null || !Number.isFinite(initial) || initial <= 0 || (day && day.missing > 0))
+    return null
+  return (day?.net ?? 0) / initial
+}
+
 export function analyzeTrades(trades: Trade[]) {
   let fees = 0
   const closed: ClosedTrade[] = []

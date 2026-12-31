@@ -5,7 +5,21 @@ import {
   shiftMonth,
   tradingWeeks,
 } from '../src/features/trade-records/analysis/trade-day.ts'
-import { analyzeTrades, summarizeDays } from '../src/features/trade-records/analysis/statistics.ts'
+import {
+  analyzeTrades,
+  dailyReturn,
+  summarizeDays,
+} from '../src/features/trade-records/analysis/statistics.ts'
+
+test('日收益率以初始资金为分母，空交易日为零，盈亏缺失或初始资金无效时不计算', () => {
+  const day = { net: 2000000, missing: 0, trades: [{}, {}] }
+  assert.equal(dailyReturn(day, 1000000), 2)
+  assert.equal(dailyReturn({ ...day, net: -1020000 }, 1000000), -1.02)
+  assert.equal(dailyReturn(undefined, 1000000), 0)
+  assert.equal(dailyReturn(day, null), null)
+  assert.equal(dailyReturn(day, 0), null)
+  assert.equal(dailyReturn({ ...day, missing: 1 }, 1000000), null)
+})
 
 test('平仓按北京时间划分，周五夜盘和周末归下周一，支持跨月和跨年', () => {
   for (const [time, day] of [

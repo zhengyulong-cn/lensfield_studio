@@ -3,7 +3,7 @@
 import posixpath
 import re
 from datetime import datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 from io import BytesIO
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
@@ -118,6 +118,14 @@ def parse_trade_workbook(data: bytes) -> list[tuple[int, dict]]:
                         if value != value.to_integral_value():
                             raise ValueError('手数必须是整数')
                         value = int(value)
+                    else:
+                        if field == 'fee' and value < 0:
+                            raise ValueError('手续费不能为负数')
+                        if field in ('open_price', 'close_price') and value <= 0:
+                            raise ValueError('价格必须大于 0')
+                        with localcontext() as context:
+                            context.prec = 50
+                            value = value.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
                 if field in ('open_time', 'close_time') and value is not None and kind == 'n':
                     serial = Decimal(value)
                     if not serial.is_finite() or serial < 0 or serial > 2958465:

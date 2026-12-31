@@ -58,7 +58,7 @@ export default function ExcelImportDialog({
           />
           <p className="text-xs leading-5 text-slate-500">
             支持 .xlsx，按第一行表头识别交易字段。一次最多 10,000 条；截图、标签和记录 ID
-            不导入。手续费为空时按 0 处理。
+            不导入。手续费为空时按 0 处理，价格和金额按四舍五入保留两位小数。
           </p>
           <p className="text-xs leading-5 text-slate-500">
             所需表头：合约代码、手数、方向、开仓价格、开仓时间、平仓价格、平仓时间、手续费、操作盈亏、开仓缘由、平仓缘由、操作反思。未平仓时平仓价格和时间均留空。

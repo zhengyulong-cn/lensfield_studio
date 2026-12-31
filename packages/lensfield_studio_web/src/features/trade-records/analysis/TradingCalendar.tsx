@@ -8,7 +8,7 @@ import {
 } from '@radix-ui/react-icons'
 import { press } from '../FormDialog'
 import { money, profitColor } from './format'
-import { summarizeDays, type TradingDay } from './statistics'
+import { dailyReturn, summarizeDays, type TradingDay } from './statistics'
 import { calcTradeDay, shiftMonth, tradingWeeks } from './trade-day'
 
 function MonthPicker({ month, onSelect }: { month: string; onSelect: (month: string) => void }) {
@@ -149,14 +149,25 @@ function DayDetails({ day, onClose }: { day: TradingDay; onClose: () => void }) 
 function DayCell({
   date,
   day,
+  capital,
   onSelect,
 }: {
   date: string
   day?: TradingDay
+  capital: number | null
   onSelect: () => void
 }) {
   const number = date.slice(-2)
-  if (!day) return <div className="rounded-lg bg-slate-50 p-2 text-xs text-slate-400">{number}</div>
+  const rate = dailyReturn(day, capital)
+  const rateText = rate === null ? '—' : `${rate > 0 ? '+' : ''}${rate.toFixed(2)}%`
+  if (!day)
+    return (
+      <div className="flex min-h-20 flex-col justify-between gap-1 rounded-lg bg-slate-50 p-2 text-xs text-slate-400">
+        <span>{number}</span>
+        <span className="text-[11px]">{rateText}</span>
+        <span className="text-[11px]">无平仓记录</span>
+      </div>
+    )
   const value = day.missing === day.trades.length ? null : day.net
   const tone = !value
     ? 'bg-slate-100 text-slate-700'
@@ -167,19 +178,26 @@ function DayCell({
     <button
       type="button"
       onClick={onSelect}
-      aria-label={`${date}，${day.trades.length} 笔交易，${value === null ? '盈亏待补' : '净盈亏 ' + money(value, true) + ' 元'}`}
+      aria-label={`${date}，${day.trades.length} 笔交易，${value === null ? '盈亏待补' : '净盈亏 ' + money(value, true) + ' 元'}，收益率 ${rateText}`}
       className={`${press} ${tone} flex min-w-0 flex-col justify-between gap-1 rounded-lg p-2 text-left hover:ring-1 hover:ring-inset hover:ring-current/30 focus-visible:outline-2 focus-visible:outline-teal-700`}
     >
       <span className="text-xs">{number}</span>
       <span className="text-[13px] leading-tight font-semibold wrap-anywhere">
         {value === null ? '待补' : money(value, true)}
       </span>
+      <span className="text-[11px] tabular-nums">{rateText}</span>
       <span className="text-[11px]">{day.trades.length} 笔交易</span>
     </button>
   )
 }
 
-export default function TradingCalendar({ days }: { days: Map<string, TradingDay> }) {
+export default function TradingCalendar({
+  days,
+  capital,
+}: {
+  days: Map<string, TradingDay>
+  capital: number | null
+}) {
   const latest = Array.from(days.keys()).at(-1)
   const [month, setMonth] = useState(() =>
     (latest ?? calcTradeDay(new Date().toISOString())).slice(0, 7),
@@ -209,6 +227,11 @@ export default function TradingCalendar({ days }: { days: Map<string, TradingDay
           {monthDays.length} 个交易日 · {totals.count} 笔交易
         </span>
         {totals.missing > 0 && <span className="text-amber-700">{totals.missing} 笔待补盈亏</span>}
+        <span className="w-full text-slate-400">
+          收益率 = 当日净盈亏 ÷ 账户初始资金
+          {capital == null || Number(capital) <= 0 ? ' · 请先在账户管理中设置初始资金' : ''}
+          {totals.missing > 0 ? ' · 当日盈亏未填完整时不计算收益率' : ''}
+        </span>
       </div>
       <div className="overflow-x-auto border-t border-slate-100 [scrollbar-width:thin]">
         <div className="grid min-w-[550px] grid-cols-[repeat(5,minmax(0,1fr))_minmax(0,1.1fr)] gap-1.5 p-3 sm:p-4">
@@ -230,6 +253,7 @@ export default function TradingCalendar({ days }: { days: Map<string, TradingDay
                       key={date}
                       date={date}
                       day={days.get(date)}
+                      capital={capital}
                       onSelect={() => setSelected(date)}
                     />
                   ) : (

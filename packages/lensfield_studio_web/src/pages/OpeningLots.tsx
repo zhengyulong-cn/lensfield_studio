@@ -42,7 +42,7 @@ function SizingTable({ account }: { account: Account }) {
         <span className="text-xs text-slate-600">
           {configured
             ? `1%波动仓位 ${account.volatility_ratio}% · 按最近 5 分钟收盘价估算`
-            : '请在账户管理中填写账户资金和 1%波动仓位'}
+            : '请在账户管理中填写账户初始资金和 1%波动仓位'}
         </span>
       </header>
       {query.isPending ? (

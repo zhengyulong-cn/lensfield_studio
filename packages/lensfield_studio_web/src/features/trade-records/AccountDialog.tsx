@@ -51,7 +51,7 @@ export default function AccountDialog({ account, onClose, onSaved }: Props) {
         />
       </label>
       <label className={label}>
-        账户资金
+        账户初始资金
         <TextField.Root
           name="capital"
           type="number"
@@ -60,7 +60,7 @@ export default function AccountDialog({ account, onClose, onSaved }: Props) {
           min="0.01"
           max="9999999999999999"
           step="0.01"
-          placeholder="输入账户资金"
+          placeholder="输入账户初始资金"
           defaultValue={account?.capital ?? ''}
         >
           <TextField.Slot side="right">元</TextField.Slot>
@@ -69,8 +69,8 @@ export default function AccountDialog({ account, onClose, onSaved }: Props) {
       <label className={label}>
         <span className="flex items-center gap-1">
           1%波动仓位
-          <Tooltip content="单个品种价格波动 1% 时，对应的账户资金波动比例。">
-            <span tabIndex={0} aria-label="单品种价格波动 1% 时对应的账户资金波动比例">
+          <Tooltip content="单个品种价格波动 1% 时，对应账户初始资金的盈亏比例。">
+            <span tabIndex={0} aria-label="单品种价格波动 1% 时对应账户初始资金的盈亏比例">
               <QuestionMarkCircledIcon />
             </span>
           </Tooltip>

@@ -118,7 +118,7 @@ export default function AccountWorkspace({
                 </Badge>
               )}
               <span className="text-xs text-slate-500">
-                账户资金{' '}
+                账户初始资金{' '}
                 <strong className="font-medium text-slate-800 tabular-nums">
                   {account.capital == null
                     ? '未设置'

@@ -171,7 +171,7 @@ export default function Home() {
               <QuickLink
                 to="/opening-lots"
                 title="开仓手数"
-                description="按账户资金与波动仓位估算手数"
+                description="按账户初始资金与波动仓位估算手数"
                 icon={BarChartIcon}
               />
               <QuickLink
@@ -215,7 +215,7 @@ export default function Home() {
             </div>
             <p className="mt-4 break-all text-sm font-medium text-slate-800">{accountLabel}</p>
             <div className="mt-4 border-t border-slate-100 pt-4">
-              <p className="text-xs text-slate-500">账户资金</p>
+              <p className="text-xs text-slate-500">账户初始资金</p>
               <p className="mt-1.5 text-xl font-semibold text-slate-900 tabular-nums">
                 {account?.capital != null ? `¥ ${amount.format(account.capital)}` : '—'}
               </p>

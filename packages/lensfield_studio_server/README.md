@@ -10,7 +10,7 @@
 
 - `/api/v1/accounts` 管理交易账户，账户名称必填；已有交易记录的账户不能直接删除。服务启动时会从旧版 `trade_accounts` 表中移除交易账号和密码列，保留账户和关联交易记录。
 - 交易账户的 `is_default` 标记默认账户。首个账户自动成为默认账户，调用 `PUT /api/v1/accounts/{id}/default` 切换，删除默认账户后按 ID 选择剩余的第一个账户。已有数据库请在服务目录执行 `uv run python -m app.migrate_default_trade_account`，为现有账户添加字段并将 ID 最小的账户设为默认账户。迁移可重复执行，已有默认账户会保留。新建数据库无需迁移。
-- 交易账户支持可选的账户资金 `capital` 和单品种波动比例 `volatility_ratio`，均为大于零、最多两位小数的数值。比例以百分数填写，例如 1 表示单品种波动 1% 对应账户资金波动 1%。已有数据库运行 `uv run python -m app.migrate_trade_account_settings` 添加这两列，已有记录默认留空；新建表无需运行。
+- 交易账户支持可选的账户初始资金 `capital` 和单品种波动比例 `volatility_ratio`，均为大于零、最多两位小数的数值。比例以百分数填写，例如 1 表示单品种波动 1% 对应账户初始资金的盈亏为 1%。已有数据库运行 `uv run python -m app.migrate_trade_account_settings` 添加这两列，已有记录默认留空；新建表无需运行。
 - `/api/v1/accounts/{account_id}/trade-records` 管理该账户的交易记录。时间按北京时间存储，未平仓时平仓时间和价格均留空。手数为正整数，开平仓价格、手续费和操作盈亏使用 JSON 数字，最多两位小数。手续费和操作盈亏按整笔交易填写，系统不会自动扣减手续费。
 - `POST /api/v1/accounts/{account_id}/trade-records/calibrate-profit` 接受 `{"ids": [1, 2]}`，按合约的最小波动单位和一手最小波动重算所选记录的操作盈亏。多单使用 `(平仓价 - 开仓价) / 最小波动单位 × 一手最小波动 × 手数`，空单取反，未平仓写入 0，结果保留两位小数且不扣手续费。返回已更新的 `updated` ID 列表和未处理的 `skipped` 原因；合约不存在、有多个匹配或缺少波动参数时跳过对应记录。支持不区分大小写的合约代码或 `交易所.合约代码`，并包含已到期合约。
 - `POST /api/v1/uploads` 使用 multipart 表单，字段 `prefix` 指定功能目录，重复提交字段 `files` 批量上传。每批最多 12 个文件、合计 32 MB，单个最多 8 MB。前缀只能包含小写字母、数字及单个连接符 `-`、`_`。文件存入服务目录 `storage/{prefix}/`，以随机文件名保存；返回对象包含 `prefix`、`id`、原文件 `name` 和 `size`。通过 `GET /api/v1/uploads/{prefix}/{id}` 访问文件。

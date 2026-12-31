@@ -121,7 +121,7 @@ export default function TradeAnalysis({ account }: { account: Account }) {
       )}
       <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
         <ReturnChart stats={stats} />
-        <TradingCalendar days={stats.days} />
+        <TradingCalendar days={stats.days} capital={account.capital} />
       </div>
     </div>
   )
