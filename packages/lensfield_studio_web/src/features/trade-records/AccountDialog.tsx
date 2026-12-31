@@ -15,18 +15,14 @@ export default function AccountDialog({ account, onClose, onSaved }: Props) {
   const save = useMutation({
     mutationFn: async (form: FormData) => {
       const name = String(form.get('name')).trim()
-      const number = String(form.get('account')).trim()
-      const password = String(form.get('password'))
       const capital = String(form.get('capital') ?? '').trim()
       const ratio = String(form.get('volatility_ratio') ?? '').trim()
-      if (!name || !number) throw new Error('请填写账户名称和交易账号')
+      if (!name) throw new Error('请填写账户名称')
       return saveJson<Account>(
         account ? `/accounts/${account.id}` : '/accounts',
         account ? 'PUT' : 'POST',
         {
           name,
-          account: number,
-          password: password || undefined,
           capital: capital ? Number(capital) : null,
           volatility_ratio: ratio ? Number(ratio) : null,
         },
@@ -37,7 +33,7 @@ export default function AccountDialog({ account, onClose, onSaved }: Props) {
   return (
     <FormDialog
       title={account ? '编辑交易账户' : '新增交易账户'}
-      description="账户密码加密保存，保存后不再显示。"
+      description="填写账户名称和资金配置。"
       onClose={onClose}
       onSubmit={save.mutate}
       pending={save.isPending}
@@ -52,30 +48,6 @@ export default function AccountDialog({ account, onClose, onSaved }: Props) {
           required
           placeholder="例如 主账户"
           defaultValue={account?.name}
-        />
-      </label>
-      <label className={label}>
-        交易账号
-        <TextField.Root
-          name="account"
-          color="teal"
-          autoComplete="off"
-          maxLength={128}
-          required
-          placeholder="输入交易账号"
-          defaultValue={account?.account}
-        />
-      </label>
-      <label className={label}>
-        账户密码
-        <TextField.Root
-          name="password"
-          type="password"
-          color="teal"
-          autoComplete="new-password"
-          maxLength={256}
-          required={!account}
-          placeholder={account ? '留空保留原密码' : '输入账户密码'}
         />
       </label>
       <label className={label}>

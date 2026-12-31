@@ -2,7 +2,7 @@ import { uploadImages, type ImageItem, type UploadedFile } from '../../apis/uplo
 import { tradeDays, type Trade } from '../trade-records/model.ts'
 import { calcTradeDay } from '../trade-records/analysis/trade-day.ts'
 
-export type LinkedTrade = Trade & { account_name: string; account: string }
+export type LinkedTrade = Trade & { account_name: string }
 export type Observation<T = ImageItem> = { images: T[]; description: string }
 export type Journal<T = UploadedFile> = {
   day: string

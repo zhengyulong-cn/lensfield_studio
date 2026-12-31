@@ -118,7 +118,7 @@ export default function TradeReviewPanel({
                 {accounts.data?.map((item) => (
                   <Select.Item key={item.id} value={String(item.id)}>
                     <span className="block max-w-60 truncate">
-                      {item.name} · {item.account}
+                      {item.name}
                       {item.is_default ? ' · 默认' : ''}
                     </span>
                   </Select.Item>

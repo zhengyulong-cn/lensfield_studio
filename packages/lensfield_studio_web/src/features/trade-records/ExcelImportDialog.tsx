@@ -39,7 +39,7 @@ export default function ExcelImportDialog({
       <Dialog.Content maxWidth="520px">
         <Dialog.Title>导入 Excel</Dialog.Title>
         <Dialog.Description size="2" color="gray">
-          导入到 {account.name} · {account.account}
+          导入到 {account.name}
         </Dialog.Description>
         <div className="mt-4 space-y-3">
           <label className="block text-sm font-medium text-slate-700" htmlFor="trade-excel-file">

@@ -7,14 +7,13 @@ from zipfile import ZipFile
 from xml.etree import ElementTree
 from unittest.mock import AsyncMock, Mock, patch
 
-from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import create_engine, inspect, select
 
 from app.infrastructure.dependencies import get_mysql_session
-from app.infrastructure.mysql import create_tables
+from app.infrastructure.mysql import create_tables, remove_legacy_account_credentials
 from app.infrastructure.trade_repository import review_journals as journals, trade_accounts
 from app.infrastructure.future_instrument_repository import future_instruments
 from app.infrastructure.kline_repository import klines
@@ -42,8 +41,6 @@ class JournalTests(unittest.TestCase):
         self.db.exec_driver_sql("PRAGMA foreign_keys=ON")
         create_tables(self.db)
         self.db.commit()
-        self.cipher = Fernet(Fernet.generate_key())
-        self.enterContext(patch("app.services.account_password.account_cipher", return_value=self.cipher))
         app = FastAPI()
         register_exception_handlers(app)
         for routes in (account_routes, record_routes, upload_routes, review_journals):
@@ -56,7 +53,7 @@ class JournalTests(unittest.TestCase):
         session.rollback = AsyncMock(side_effect=self.db.rollback)
         app.dependency_overrides[get_mysql_session] = lambda: session
         self.client = self.enterContext(TestClient(app))
-        self.account = {"name": "主账户", "account": "0001", "password": "secret-for-test"}
+        self.account = {"name": "主账户"}
         self.trade = {
             "contract": "jm2705", "lots": 2, "direction": "long", "open_price": 1250.12,
             "open_time": "2026-01-02T01:05:03Z", "fee": 1.25, "open_reason": "开仓依据",
@@ -68,7 +65,7 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.client.get(path).json()["trades"], [])
         self.assertEqual(self.client.get("/review-journals").json(), [])
         self.client.post("/accounts", json=self.account)
-        self.client.post("/accounts", json={**self.account, "account": "0002"})
+        self.client.post("/accounts", json={**self.account, "name": "第二账户"})
         self.client.post(self.path, json={**self.trade, "tags": ["扛单"]})
         second = "/accounts/2/trade-records"
         self.client.post(second, json=self.trade)
@@ -83,7 +80,7 @@ class JournalTests(unittest.TestCase):
                          ["review_journals"])
         stored_ids = select(journals.c.trade_ids)
         self.assertEqual(self.db.scalar(stored_ids), [2, 1])
-        self.assertEqual([t["account"] for t in saved.json()["trades"]], ["0002", "0001"])
+        self.assertEqual([t["account_name"] for t in saved.json()["trades"]], ["第二账户", "主账户"])
         self.assertEqual(saved.json()["trades"][1]["tags"], ["扛单"])
         self.assertEqual(self.client.get(path).json(), saved.json())
         self.assertEqual(self.client.get("/review-journals").json(), ["2026-01-02"])
@@ -111,7 +108,7 @@ class JournalTests(unittest.TestCase):
         create_tables(self.db)
         schema = inspect(self.db)
         self.assertNotIn("accounts", schema.get_table_names())
-        self.assertEqual(self.db.scalar(select(trade_accounts.c.account)), "0001")
+        self.assertEqual(self.db.scalar(select(trade_accounts.c.name)), "主账户")
         foreign_key, = schema.get_foreign_keys("trade_records")
         self.assertEqual(foreign_key["constrained_columns"], ["account_id"])
         self.assertEqual(foreign_key["referred_table"], "trade_accounts")
@@ -187,26 +184,32 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(len(self.client.get(self.path).json()), 2)
         self.assertEqual(self.client.post(self.path + '/import-excel', files={'file': ('bad.xlsx', b'bad')}).status_code, 422)
 
-    def test_account_encryption_and_password_update(self):
+    def test_account_only_requires_name(self):
         result = self.client.post("/accounts", json=self.account)
         self.assertEqual(result.status_code, 201)
         self.assertEqual(result.json(), {
-            "id": 1, "name": "主账户", "account": "0001",
-            "capital": None, "volatility_ratio": None, "is_default": True,
+            "id": 1, "name": "主账户", "capital": None,
+            "volatility_ratio": None, "is_default": True,
         })
-        self.assertNotIn("password", self.client.get("/accounts").text)
-        self.assertNotIn("password", self.client.get("/accounts/1").text)
-        password = select(trade_accounts.c.password_encrypted)
-        token = self.db.scalar(password)
-        self.assertEqual(self.cipher.decrypt(token), b"secret-for-test")
-        self.assertEqual(self.client.post("/accounts", json=self.account).status_code, 409)
-        update = {"name": "新名称", "account": "0002"}
-        self.assertEqual(self.client.put("/accounts/1", json=update).json()["name"], "新名称")
-        self.assertEqual(self.db.scalar(password), token)
-        self.client.put("/accounts/1", json={**update, "password": "new-test"})
-        self.assertEqual(self.cipher.decrypt(self.db.scalar(password)), b"new-test")
+        self.assertEqual(self.client.post("/accounts", json={"name": "  "}).status_code, 422)
+        self.assertEqual(self.client.put("/accounts/1", json={"name": "新名称"}).json()["name"], "新名称")
         self.assertEqual(self.client.delete("/accounts/1").status_code, 204)
         self.assertEqual(self.client.get("/accounts").json(), [])
+
+    def test_legacy_account_migration_preserves_account_and_records(self):
+        engine = create_engine('sqlite://')
+        self.addCleanup(engine.dispose)
+        with engine.begin() as connection:
+            connection.exec_driver_sql('CREATE TABLE trade_accounts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, account TEXT NOT NULL, password_encrypted BLOB NOT NULL, capital NUMERIC, volatility_ratio NUMERIC, is_default BOOLEAN)')
+            connection.exec_driver_sql("INSERT INTO trade_accounts VALUES (1, '主账户', 'old-account', X'0102', 1000, 1, 1)")
+            connection.exec_driver_sql('CREATE TABLE legacy_trades (id INTEGER PRIMARY KEY, account_id INTEGER REFERENCES trade_accounts(id))')
+            connection.exec_driver_sql('INSERT INTO legacy_trades VALUES (7, 1)')
+            remove_legacy_account_credentials(connection)
+            remove_legacy_account_credentials(connection)
+            self.assertEqual({c['name'] for c in inspect(connection).get_columns('trade_accounts')},
+                             {'id', 'name', 'capital', 'volatility_ratio', 'is_default'})
+            self.assertEqual(connection.exec_driver_sql('SELECT id, name, capital FROM trade_accounts').one(), (1, '主账户', 1000))
+            self.assertEqual(connection.exec_driver_sql('SELECT id, account_id FROM legacy_trades').one(), (7, 1))
 
     def test_account_capital_and_volatility_settings(self):
         created = self.client.post("/accounts", json={
@@ -216,7 +219,7 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(created.json()["capital"], 1000000.25)
         self.assertEqual(created.json()["volatility_ratio"], 1.5)
         self.assertEqual(self.client.get("/accounts").json()[0], created.json())
-        update = {"name": "主账户", "account": "0001"}
+        update = {"name": "主账户"}
         preserved = self.client.put("/accounts/1", json=update).json()
         self.assertEqual(preserved["capital"], 1000000.25)
         self.assertEqual(preserved["volatility_ratio"], 1.5)
@@ -235,8 +238,8 @@ class JournalTests(unittest.TestCase):
     def test_default_account_lifecycle(self):
         self.assertEqual(self.client.get("/accounts").json(), [])
         first = self.client.post("/accounts", json=self.account)
-        second = self.client.post("/accounts", json={**self.account, "account": "0002"})
-        third = self.client.post("/accounts", json={**self.account, "account": "0003"})
+        second = self.client.post("/accounts", json={**self.account, "name": "第二账户"})
+        third = self.client.post("/accounts", json={**self.account, "name": "第三账户"})
         self.assertTrue(first.json()["is_default"])
         self.assertFalse(second.json()["is_default"])
         self.assertFalse(third.json()["is_default"])
@@ -251,12 +254,12 @@ class JournalTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in self.client.get("/accounts").json() if row["is_default"]], [3])
         self.assertEqual(self.client.delete("/accounts/3").status_code, 204)
         self.assertEqual(self.client.get("/accounts").json(), [])
-        replacement = self.client.post("/accounts", json={**self.account, "account": "0004"})
+        replacement = self.client.post("/accounts", json={**self.account, "name": "第四账户"})
         self.assertTrue(replacement.json()["is_default"])
 
     def test_default_account_delete_failure_preserves_default(self):
         self.client.post("/accounts", json=self.account)
-        self.client.post("/accounts", json={**self.account, "account": "0002"})
+        self.client.post("/accounts", json={**self.account, "name": "第二账户"})
         self.assertEqual(self.client.post(self.path, json=self.trade).status_code, 201)
         self.assertEqual(self.client.delete("/accounts/1").status_code, 409)
         self.assertEqual([row["id"] for row in self.client.get("/accounts").json() if row["is_default"]], [1])
@@ -288,7 +291,7 @@ class JournalTests(unittest.TestCase):
 
     def test_trade_isolation_and_image_lifetime(self):
         self.client.post("/accounts", json=self.account)
-        self.client.post("/accounts", json={**self.account, "account": "0002"})
+        self.client.post("/accounts", json={**self.account, "name": "第二账户"})
         response = self.client.post("/uploads", data={"prefix": "trade-records"}, files=[image(), image()])
         self.assertEqual(response.status_code, 201)
         files = response.json()
@@ -392,7 +395,7 @@ class JournalTests(unittest.TestCase):
 
     def test_calibrate_profit_selected_records_and_contract_matching(self):
         self.client.post("/accounts", json=self.account)
-        self.client.post("/accounts", json={**self.account, "account": "0002"})
+        self.client.post("/accounts", json={**self.account, "name": "第二账户"})
         for instrument in [
             {"exchange": "DCE", "contract": "jm2705", "price_tick": 0.5, "tick_value": 30},
             {"exchange": "DCE", "contract": "same", "price_tick": 1, "tick_value": 5},

@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from sqlalchemy import URL, Connection
+from sqlalchemy import URL, Connection, inspect
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import Settings
@@ -28,7 +28,6 @@ def create_tables(connection: Connection) -> None:
     from app.infrastructure import alert_repository, drawing_repository, future_instrument_repository, trade_repository, watchlist_repository
 
     metadata.create_all(connection)
-
 
 @asynccontextmanager
 async def mysql_resource(settings: Settings) -> AsyncIterator[async_sessionmaker[AsyncSession]]:

@@ -44,7 +44,6 @@ class JournalInput(Content):
 
 class LinkedTrade(Trade):
     account_name: str
-    account: str
 
 
 class Journal(Content):
@@ -67,7 +66,7 @@ async def get_journal(day: date, session: Session) -> Journal:
     if not trade_ids:
         return Journal(**content)
     query = (
-        select(trade_records, trade_accounts.c.name.label("account_name"), trade_accounts.c.account)
+        select(trade_records, trade_accounts.c.name.label("account_name"))
         .select_from(trade_records.join(trade_accounts))
         .where(trade_records.c.id.in_(trade_ids))
     )

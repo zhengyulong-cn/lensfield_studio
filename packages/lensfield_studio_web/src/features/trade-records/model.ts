@@ -4,7 +4,6 @@ import { calcTradeDay } from './analysis/trade-day.ts'
 export type Account = {
   id: number
   name: string
-  account: string
   capital: number | null
   volatility_ratio: number | null
   is_default: boolean

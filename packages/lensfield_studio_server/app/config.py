@@ -25,7 +25,6 @@ class Settings(BaseSettings):
     mysql_user: str = "root"
     mysql_password: SecretStr = SecretStr("")
     mysql_database: str = "lensfield_studio"
-    account_encryption_key: SecretStr | None = None
     auth_enabled: bool = True
     auth_username: str = Field(default="", max_length=64)
     auth_password_hash: SecretStr = SecretStr("")

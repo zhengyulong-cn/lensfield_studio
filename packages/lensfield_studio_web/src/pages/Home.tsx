@@ -87,7 +87,7 @@ export default function Home() {
     : accounts.isPending
       ? '正在加载账户…'
       : account
-        ? `${account.name} · ${account.account}`
+        ? account.name
         : '尚未添加交易账户'
 
   return (

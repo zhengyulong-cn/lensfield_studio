@@ -96,7 +96,7 @@ export default function TradeDialog({ account, trade, onClose, lockContract = fa
     <FormDialog
       wide
       title={trade ? `编辑交易记录 #${trade.id}` : '新增交易记录'}
-      description={`${account.name} · ${account.account}　时间按北京时间填写`}
+      description={`${account.name}　时间按北京时间填写`}
       pending={save.isPending}
       submitDisabled={pasting}
       onPaste={(event) => void paste(event)}

@@ -119,7 +119,7 @@ export function TradeEntry({ trade, unlink }: { trade: LinkedTrade; unlink?: () 
             )}
           </div>
           <p className="wrap-anywhere text-slate-500">
-            {trade.account_name} · {trade.account} · #{trade.id}
+            {trade.account_name} · #{trade.id}
           </p>
         </header>
         <div className="space-y-1 border-y border-slate-100 py-2 leading-5">

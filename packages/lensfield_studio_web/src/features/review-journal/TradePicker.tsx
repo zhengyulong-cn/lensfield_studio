@@ -35,7 +35,7 @@ function Selection({ day, trades, onChange }: Props) {
               trade.contract.toLowerCase().includes(search) ||
               String(trade.id) === search),
         )
-        .map((row) => ({ ...row, account_name: account.name, account: account.account }))
+        .map((row) => ({ ...row, account_name: account.name }))
     })
     .sort((a, b) => b.open_time.localeCompare(a.open_time) || b.id - a.id)
   const count = rows.filter((row) => selected.has(row.id)).length
@@ -65,7 +65,7 @@ function Selection({ day, trades, onChange }: Props) {
             <Select.Item value="all">全部账户</Select.Item>
             {list.map((a) => (
               <Select.Item key={a.id} value={String(a.id)}>
-                {a.name} · {a.account}
+                {a.name}
               </Select.Item>
             ))}
           </Select.Content>
@@ -124,8 +124,6 @@ function Selection({ day, trades, onChange }: Props) {
               />
               <span className="truncate" title={row.account_name}>
                 {row.account_name}
-                <br />
-                {row.account}
               </span>
               <span className="truncate">
                 <strong>{row.contract}</strong>

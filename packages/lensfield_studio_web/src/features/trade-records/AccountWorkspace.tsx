@@ -104,8 +104,8 @@ export default function AccountWorkspace({
                 <Select.Content color="teal" position="popper" className="max-w-[calc(100vw-2rem)]">
                   {accounts.map((item) => (
                     <Select.Item key={item.id} value={String(item.id)}>
-                      <span className="block truncate" title={`${item.name} · ${item.account}`}>
-                        {item.name} · {item.account}
+                      <span className="block truncate" title={item.name}>
+                        {item.name}
                         {item.is_default ? ' · 默认' : ''}
                       </span>
                     </Select.Item>
