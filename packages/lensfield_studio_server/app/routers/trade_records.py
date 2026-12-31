@@ -4,19 +4,23 @@ from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 from typing import Annotated, Literal, Self
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from pydantic import (
     BaseModel, BeforeValidator, ConfigDict, Field, PlainSerializer, StringConstraints,
     field_validator, model_validator,
+    ValidationError,
 )
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.infrastructure.dependencies import get_mysql_session
 from app.infrastructure.kline_repository import BEIJING
 from app.infrastructure.trade_repository import trade_accounts, trade_records
 from app.infrastructure.future_instrument_repository import future_instruments
 from app.routers.uploads import FileInfo, validate_images
+from app.services.trade_export import build_trade_workbook
+from app.services.trade_import import FIELDS, MAX_FILE, parse_trade_workbook
 
 router = APIRouter(prefix="/accounts/{account_id}/trade-records", tags=["trade-records"])
 Session = Annotated[AsyncSession, Depends(get_mysql_session)]
@@ -98,6 +102,10 @@ class ProfitCalibration(BaseModel):
 
 class BatchTrades(BaseModel):
     records: list[TradeInput] = Field(min_length=1, max_length=1000)
+
+
+class ExportTrades(BaseModel):
+    ids: list[Annotated[int, Field(gt=0, strict=True)]] = Field(min_length=1, max_length=100000)
 
 
 async def require_account(session: AsyncSession, account_id: int, *, lock=False):
@@ -189,6 +197,51 @@ async def create_records(account_id: int, body: BatchTrades, session: Session):
     ])
     await session.commit()
     return {"created": len(body.records)}
+
+
+@router.post('/export')
+async def export_records(account_id: int, body: ExportTrades, session: Session):
+    await require_account(session, account_id)
+    ids = list(dict.fromkeys(body.ids))
+    records = []
+    for offset in range(0, len(ids), 500):
+        result = await session.execute(select(trade_records).where(
+            trade_records.c.account_id == account_id, trade_records.c.id.in_(ids[offset:offset + 500]),
+        ))
+        records.extend(dict(row) for row in result.mappings().all())
+    if len(records) != len(ids):
+        raise HTTPException(404, '部分记录不存在或不属于当前账户，请刷新后重试')
+    records.sort(key=lambda row: (row['open_time'], row['id']), reverse=True)
+    data = await run_in_threadpool(build_trade_workbook, records)
+    return Response(data, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': f'attachment; filename="trade-records-{account_id}.xlsx"',
+                             'Cache-Control': 'private, no-store'})
+
+
+@router.post('/import-excel', status_code=201)
+async def import_excel(account_id: int, session: Session, file: UploadFile = File(...)):
+    await require_account(session, account_id)
+    if not (file.filename or '').lower().endswith('.xlsx'):
+        raise HTTPException(422, '请选择 .xlsx 文件')
+    content = await file.read(MAX_FILE + 1)
+    try:
+        parsed = await run_in_threadpool(parse_trade_workbook, content)
+        records = []
+        for row_number, values in parsed:
+            try:
+                records.append(TradeInput.model_validate(values))
+            except ValidationError as exc:
+                error = exc.errors()[0]
+                field = next((name for name, key in FIELDS.items() if key == error['loc'][0]), '记录') if error['loc'] else '记录'
+                raise ValueError(f'第 {row_number} 行「{field}」：{error["msg"].removeprefix("Value error, ")}') from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    await require_account(session, account_id, lock=True)
+    await session.execute(insert(trade_records), [
+        {'account_id': account_id, **record.model_dump()} for record in records
+    ])
+    await session.commit()
+    return {'created': len(records)}
 
 
 @router.get("/{record_id}", response_model=Trade)

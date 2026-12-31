@@ -13,16 +13,19 @@ import {
   Cross2Icon,
   BarChartIcon,
   CalendarIcon,
+  DownloadIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   ReaderIcon,
   TrashIcon,
+  UploadIcon,
 } from '@radix-ui/react-icons'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { request, saveJson } from '../apis/request'
+import { request, requestBlob, saveJson } from '../apis/request'
 import AccountWorkspace, { ErrorNotice, Loading } from '../features/trade-records/AccountWorkspace'
 import TradeDialog from '../features/trade-records/TradeDialog'
 import BatchTradeDialog from '../features/trade-records/BatchTradeDialog'
+import ExcelImportDialog from '../features/trade-records/ExcelImportDialog'
 import TradeTable from '../features/trade-records/TradeTable'
 import { press } from '../features/trade-records/FormDialog'
 import { tradePath, tradesQuery } from '../features/trade-records/api'
@@ -44,6 +47,7 @@ function Records({ account }: { account: Account }) {
   const [day, setDay] = useState('all')
   const [editor, setEditor] = useState<Trade | 'create' | null>(null)
   const [importOpen, setImportOpen] = useState(false)
+  const [excelOpen, setExcelOpen] = useState(false)
   const [importResult, setImportResult] = useState('')
   const [deleting, setDeleting] = useState<Trade | null>(null)
   const [selected, setSelected] = useState<Set<number>>(() => new Set())
@@ -51,6 +55,22 @@ function Records({ account }: { account: Account }) {
   const [batchError, setBatchError] = useState('')
   const [calibrateOpen, setCalibrateOpen] = useState(false)
   const [calibrationResult, setCalibrationResult] = useState('')
+  const exportRecords = useMutation({
+    mutationFn: (ids: number[]) =>
+      requestBlob(`${tradePath(account.id)}/export`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      }),
+    onSuccess: (blob) => {
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `trade-records-${account.id}.xlsx`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    },
+  })
   const remove = useMutation({
     mutationFn: (id: number) =>
       request<void>(`${tradePath(account.id)}/${id}`, { method: 'DELETE' }),
@@ -227,6 +247,30 @@ function Records({ account }: { account: Account }) {
         </div>
         <Button
           className={press}
+          color="gray"
+          variant="soft"
+          disabled={busy}
+          onClick={() => {
+            setImportResult('')
+            setExcelOpen(true)
+          }}
+        >
+          <UploadIcon />
+          导入 Excel
+        </Button>
+        <Button
+          className={press}
+          color="gray"
+          variant="soft"
+          disabled={query.isFetching || !rows.length}
+          loading={exportRecords.isPending}
+          onClick={() => exportRecords.mutate(rows.map((row) => row.id))}
+        >
+          <DownloadIcon />
+          导出 Excel
+        </Button>
+        <Button
+          className={press}
           disabled={busy}
           color="teal"
           onClick={() => {
@@ -243,6 +287,7 @@ function Records({ account }: { account: Account }) {
         </Button>
       </div>
       {remove.error && <ErrorNotice error={remove.error} />}
+      {exportRecords.error && <ErrorNotice error={exportRecords.error} />}
       {batchError && <ErrorNotice error={new Error(batchError)} />}
       {importResult && (
         <div
@@ -345,6 +390,15 @@ function Records({ account }: { account: Account }) {
           onClose={(created) => {
             setImportOpen(false)
             if (created) setImportResult(`已新增 ${created} 条交易记录。`)
+          }}
+        />
+      )}
+      {excelOpen && (
+        <ExcelImportDialog
+          account={account}
+          onClose={(created) => {
+            setExcelOpen(false)
+            if (created) setImportResult(`已导入 ${created} 条交易记录。`)
           }}
         />
       )}

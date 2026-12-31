@@ -3,6 +3,8 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from io import BytesIO
+from zipfile import ZipFile
+from xml.etree import ElementTree
 from unittest.mock import AsyncMock, Mock, patch
 
 from cryptography.fernet import Fernet
@@ -114,6 +116,76 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(foreign_key["constrained_columns"], ["account_id"])
         self.assertEqual(foreign_key["referred_table"], "trade_accounts")
         self.assertEqual(foreign_key["referred_columns"], ["id"])
+
+    def test_export_scoped_records_with_all_fields_and_file_names(self):
+        self.client.post('/accounts', json=self.account)
+        self.client.post('/accounts', json={**self.account, 'account': '0002'})
+        files = self.client.post('/uploads', data={'prefix': 'trade-records'}, files=[image()]).json()
+        first = self.client.post(self.path, json={
+            **self.trade, 'open_reason': '=1+1', 'close_reason': '计划退出', 'reflection': '等待信号',
+            'close_time': '2026-01-02T10:30:00', 'close_price': 1260.50, 'profit': 123.45,
+            'tags': ['扛单', '错误开仓结构'], 'screenshots': files,
+        }).json()
+        second = self.client.post(self.path, json={**self.trade, 'contract': 'FG701'}).json()
+        other = self.client.post('/accounts/2/trade-records', json=self.trade).json()
+        response = self.client.post(self.path + '/export', json={'ids': [first['id']]})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn('spreadsheetml', response.headers['content-type'])
+        with ZipFile(BytesIO(response.content)) as archive:
+            xml = ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+        ns = {'x': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+        rows = xml.findall('.//x:sheetData/x:row', ns)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual([cell.find('x:is/x:t', ns).text for cell in rows[0]], [
+            '记录ID', '合约代码', '手数', '方向', '开仓时间', '开仓价格', '平仓时间',
+            '平仓价格', '手续费', '操作盈亏', '标签', '开仓缘由', '平仓缘由', '操作反思', '开平仓截图',
+        ])
+        cells = {cell.attrib['r']: cell for cell in rows[1]}
+        self.assertEqual(cells['B2'].find('x:is/x:t', ns).text, 'jm2705')
+        self.assertEqual(cells['D2'].find('x:is/x:t', ns).text, '多')
+        self.assertEqual(cells['F2'].find('x:v', ns).text, '1250.12')
+        self.assertEqual(cells['F2'].attrib['s'], '3')
+        self.assertEqual(cells['K2'].find('x:is/x:t', ns).text, '扛单、错误开仓结构')
+        self.assertEqual(cells['L2'].find('x:is/x:t', ns).text, '=1+1')
+        self.assertEqual(cells['L2'].attrib['t'], 'inlineStr')
+        self.assertEqual(cells['O2'].find('x:is/x:t', ns).text, files[0]['id'])
+        self.assertEqual(self.client.post(self.path + '/export', json={'ids': [other['id']]}).status_code, 404)
+        self.assertEqual(self.client.post(self.path + '/export', json={'ids': []}).status_code, 422)
+        empty_close = self.client.post(self.path + '/export', json={'ids': [second['id']]})
+        with ZipFile(BytesIO(empty_close.content)) as archive:
+            xml = ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+        cells = {cell.attrib['r'] for cell in xml.findall('.//x:sheetData/x:row[@r="2"]/x:c', ns)}
+        self.assertNotIn('G2', cells)
+        self.assertNotIn('H2', cells)
+
+    def test_import_excel_creates_new_ids_and_is_atomic_on_invalid_rows(self):
+        self.client.post('/accounts', json=self.account)
+        first = self.client.post(self.path, json={**self.trade, 'tags': ['扛单']}).json()
+        exported = self.client.post(self.path + '/export', json={'ids': [first['id']]})
+        response = self.client.post(self.path + '/import-excel', files={
+            'file': ('records.xlsx', exported.content, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+        })
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.json(), {'created': 1})
+        records = self.client.get(self.path).json()
+        self.assertEqual(len(records), 2)
+        imported = next(row for row in records if row['id'] != first['id'])
+        self.assertEqual(imported['contract'], first['contract'])
+        self.assertEqual(imported['open_time'], first['open_time'])
+        self.assertEqual(imported['open_price'], first['open_price'])
+        self.assertEqual(imported['tags'], [])
+        self.assertEqual(imported['screenshots'], [])
+
+        from app.services.trade_export import build_trade_workbook
+        row = {**self.trade, 'id': 999, 'account_id': 1, 'open_time': datetime(2026, 1, 2, 9),
+               'close_time': None, 'close_price': None, 'profit': None, 'close_reason': '',
+               'reflection': '', 'tags': [], 'screenshots': []}
+        invalid = build_trade_workbook([row, {**row, 'lots': 0}])
+        result = self.client.post(self.path + '/import-excel', files={'file': ('invalid.xlsx', invalid)})
+        self.assertEqual(result.status_code, 422)
+        self.assertIn('第 3 行', result.json()['message'])
+        self.assertEqual(len(self.client.get(self.path).json()), 2)
+        self.assertEqual(self.client.post(self.path + '/import-excel', files={'file': ('bad.xlsx', b'bad')}).status_code, 422)
 
     def test_account_encryption_and_password_update(self):
         result = self.client.post("/accounts", json=self.account)

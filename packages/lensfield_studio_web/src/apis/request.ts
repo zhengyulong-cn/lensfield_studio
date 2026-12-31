@@ -15,7 +15,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function fetchResponse(path: string, options: RequestInit = {}): Promise<Response> {
   const headers = new Headers(options.headers)
   const token = csrfToken
   if (token && !['GET', 'HEAD', 'OPTIONS'].includes(options.method?.toUpperCase() ?? 'GET')) {
@@ -26,9 +26,8 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     credentials: 'same-origin',
     headers,
   })
-  if (response.status === 204) return undefined as T
-  const body = await response.json().catch(() => null)
   if (!response.ok) {
+    const body = await response.json().catch(() => null)
     const detail = body?.details?.[0]?.message
     const message = detail ?? body?.message ?? body?.detail
     if (
@@ -47,8 +46,20 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
       body?.code ?? 'request_failed',
     )
   }
+  return response
+}
+
+export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetchResponse(path, options)
+  if (response.status === 204) return undefined as T
+  const body = await response.json().catch(() => null)
   if (body === null) throw new Error('服务返回了无效数据，请重试')
   return body as T
+}
+
+export async function requestBlob(path: string, options: RequestInit = {}): Promise<Blob> {
+  const response = await fetchResponse(path, options)
+  return response.blob()
 }
 
 export function saveJson<T>(path: string, method: 'POST' | 'PUT' | 'PATCH', data: unknown) {
