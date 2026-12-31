@@ -73,11 +73,11 @@ export default function DataManagement() {
   }
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh-49px)] min-h-[410px] w-full max-w-[1680px] flex-col gap-4 px-3 py-4 text-slate-800 sm:px-5 lg:px-7 lg:py-5">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+    <main className="flex h-[calc(100dvh-49px)] min-h-0 w-full min-w-0 flex-col gap-3 px-3 py-3 text-slate-800 sm:gap-4 sm:px-5 sm:py-4 lg:px-7">
+      <div className="flex max-h-[30dvh] shrink-0 flex-wrap items-center gap-x-5 gap-y-2 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
         <h1 className="text-xl font-semibold tracking-tight text-slate-950">数据管理</h1>
         {!loading && !error && (
-          <div className="order-last flex w-full items-center gap-4 text-xs text-slate-500 tabular-nums sm:order-none sm:w-auto sm:border-l sm:border-slate-200 sm:pl-5">
+          <div className="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 tabular-nums sm:order-none sm:w-auto sm:border-l sm:border-slate-200 sm:pl-5">
             <span>
               全部合约 <strong className="ml-1 font-semibold text-slate-800">{rows.length}</strong>
             </span>
@@ -111,9 +111,9 @@ export default function DataManagement() {
 
       <section
         aria-label="合约数据"
-        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
       >
-        <div className="flex flex-wrap items-center gap-3 p-3 sm:px-4">
+        <div className="flex max-h-[35dvh] shrink-0 flex-wrap items-center gap-3 overflow-y-auto overscroll-contain p-3 sm:px-4 [scrollbar-width:thin]">
           <div className="min-w-40 flex-1 sm:max-w-72">
             <TextField.Root
               color="teal"
@@ -302,7 +302,7 @@ export default function DataManagement() {
           )}
         </div>
 
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-2.5 text-xs text-slate-500 tabular-nums">
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-2.5 text-xs text-slate-500 tabular-nums">
           <div className="flex flex-wrap items-center gap-3">
             <span>
               {matches.length ? `${start + 1}–${start + visible.length} · ` : ''}共 {matches.length}{' '}

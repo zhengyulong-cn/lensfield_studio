@@ -81,8 +81,8 @@ export default function AccountWorkspace({
     setEditor('create')
   }
   return (
-    <main className="mx-auto flex h-[calc(100dvh-49px)] min-h-[400px] w-full max-w-[1680px] flex-col gap-4 px-3 py-4 text-slate-800 sm:px-5 lg:px-7 lg:py-5">
-      <header className="flex flex-wrap items-center gap-3">
+    <main className="flex h-[calc(100dvh-49px)] min-h-0 w-full min-w-0 flex-col gap-3 px-3 py-3 text-slate-800 sm:gap-4 sm:px-5 sm:py-4 lg:px-7">
+      <header className="flex max-h-[35dvh] shrink-0 flex-wrap items-center gap-3 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
         <h1 className="mr-2 text-xl font-semibold tracking-tight text-slate-950">{title}</h1>
         {account && (
           <>

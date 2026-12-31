@@ -36,8 +36,8 @@ function SizingTable({ account }: { account: Account }) {
   })
   const configured = account.capital != null && account.volatility_ratio != null
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
         <h2 className="text-sm font-semibold text-slate-900">自选合约</h2>
         <span className="text-xs text-slate-600">
           {configured
@@ -52,12 +52,12 @@ function SizingTable({ account }: { account: Account }) {
       ) : !query.data.length ? (
         <p className="m-auto p-6 text-sm text-slate-500">自选列表暂无合约</p>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain [scrollbar-width:thin]">
           <table
             aria-label="自选合约开仓手数"
             className="w-full min-w-[860px] border-separate border-spacing-0 whitespace-nowrap text-sm tabular-nums"
           >
-            <thead className="sticky top-0 bg-slate-50">
+            <thead className="sticky top-0 z-10 bg-slate-50">
               <tr>
                 {columns.map((name, i) => (
                   <th

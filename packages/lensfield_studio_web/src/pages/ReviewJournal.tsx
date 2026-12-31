@@ -75,8 +75,8 @@ function JournalPage({ day, onChange }: { day: string; onChange: (day: string) =
   }
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh-49px)] w-full max-w-[1560px] flex-col px-4 sm:px-7 lg:px-10">
-      <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 pt-4 pb-2 sm:gap-x-5 sm:pt-5">
+    <main className="flex h-[calc(100dvh-49px)] min-h-0 w-full min-w-0 flex-col px-3 sm:px-7 lg:px-10">
+      <header className="flex max-h-[35dvh] shrink-0 flex-wrap items-center gap-x-2 gap-y-2 overflow-y-auto overscroll-contain pt-3 pb-2 sm:gap-x-5 sm:pt-4 [scrollbar-width:thin]">
         <h1 className="text-lg font-semibold tracking-tight text-slate-950 sm:text-xl">复盘日志</h1>
         {editing ? (
           <time className="text-sm text-slate-600 tabular-nums max-[390px]:order-last max-[390px]:w-full">
@@ -179,7 +179,7 @@ function JournalPage({ day, onChange }: { day: string; onChange: (day: string) =
           onKeyDown={() => {
             destination.current = null
           }}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]"
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]"
         >
           <article className="divide-y divide-slate-200 pr-1 sm:pr-3">
             {sections.map(([key, title], index) => {

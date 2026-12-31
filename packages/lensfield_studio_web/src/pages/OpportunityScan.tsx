@@ -34,8 +34,8 @@ export default function OpportunityScan() {
   }
 
   return (
-    <main className="min-h-screen min-w-0 bg-slate-100/80 p-2 sm:p-4">
-      <div className="mx-auto flex h-[calc(100dvh-1rem)] min-w-0 max-w-[1800px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_12px_40px_-24px_rgba(15,23,42,0.35)] sm:h-[calc(100dvh-2rem)] sm:rounded-2xl">
+    <main className="flex h-dvh min-h-0 min-w-0 bg-slate-100/80 p-2 sm:p-4">
+      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_12px_40px_-24px_rgba(15,23,42,0.35)] sm:rounded-2xl">
         <OpportunityPanel
           standalone
           lists={watchlists.lists}

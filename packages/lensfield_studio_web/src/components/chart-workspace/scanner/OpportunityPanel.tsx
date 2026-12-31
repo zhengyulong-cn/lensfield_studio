@@ -249,13 +249,13 @@ function Row({
       ].map(({ text, kind }, index) => (
         <td
           key={index}
-          className={`border-b border-slate-100 px-4 py-3 align-middle text-xs leading-5 wrap-break-word ${index === 8 ? 'border-l border-l-slate-200/80' : ''} ${kind === -1 ? 'font-medium text-red-600' : kind === 1 ? 'font-medium text-green-700' : 'text-slate-600'}`}
+          className={`border-b border-slate-100 px-2.5 py-3 align-middle text-xs leading-5 wrap-break-word ${index === 8 ? 'border-l border-l-slate-200/80' : ''} ${kind === -1 ? 'font-medium text-red-600' : kind === 1 ? 'font-medium text-green-700' : 'text-slate-600'}`}
         >
           {text}
         </td>
       ))}
       <td
-        className={`sticky right-0 z-10 border-b border-l border-slate-200 px-4 py-3 align-middle text-xs font-medium shadow-[-3px_0_8px_-6px_rgba(15,23,42,0.22)] ${current ? 'bg-teal-50' : 'bg-white group-hover:bg-slate-50'} text-slate-500`}
+        className={`sticky right-0 z-10 border-b border-l border-slate-200 px-2.5 py-3 align-middle text-xs font-medium shadow-[-3px_0_8px_-6px_rgba(15,23,42,0.22)] ${current ? 'bg-teal-50' : 'bg-white group-hover:bg-slate-50'} text-slate-500`}
       >
         <ConclusionLabel result={conclusion.openingResult} />
       </td>
@@ -302,7 +302,7 @@ export default function OpportunityPanel({
     >
       <header
         className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 ${
-          standalone ? 'px-4 py-3 sm:px-5 sm:py-3.5' : 'px-3 py-2.5'
+          standalone ? 'max-h-[45dvh] overflow-y-auto px-3 py-2.5 sm:px-5 sm:py-3' : 'px-3 py-2.5'
         }`}
       >
         <h2 className="mr-auto flex items-center gap-2 text-sm font-semibold text-slate-900">
@@ -325,7 +325,7 @@ export default function OpportunityPanel({
             <Cross2Icon />
           </IconAction>
         )}
-        <div className="flex w-full flex-wrap items-center gap-3">
+        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
           <Select.Root
             value={activeListId === undefined ? undefined : String(activeListId)}
             onValueChange={(value) => {
@@ -412,23 +412,23 @@ export default function OpportunityPanel({
           </label>
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-auto overscroll-contain [scrollbar-width:thin]">
-        <table className="w-full min-w-300 table-fixed border-separate border-spacing-0 text-left text-sm">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain [scrollbar-width:thin]">
+        <table className="w-full min-w-[1504px] table-fixed border-separate border-spacing-0 text-left text-sm">
           <colgroup>
-            <col className="w-36 max-sm:w-24" />
-            <col className="w-36" />
-            <col className="w-44" />
-            <col className="w-40" />
-            <col className="w-48" />
-            <col className="w-28" />
-            <col className="w-28" />
-            <col className="w-60" />
-            <col className="w-32" />
-            <col className="w-44" />
-            <col className="w-48" />
-            <col className="w-28" />
-            <col className="w-60" />
-            <col className="w-32 max-sm:w-24" />
+            <col className="w-[110px]" />
+            <col className="w-[94px]" />
+            <col className="w-[116px]" />
+            <col className="w-[114px]" />
+            <col className="w-[140px]" />
+            <col className="w-[80px]" />
+            <col className="w-[82px]" />
+            <col className="w-[150px]" />
+            <col className="w-[88px]" />
+            <col className="w-[94px]" />
+            <col className="w-[116px]" />
+            <col className="w-[82px]" />
+            <col className="w-[150px]" />
+            <col className="w-[88px]" />
           </colgroup>
           <thead className="sticky top-0 z-20 bg-slate-50 text-xs text-slate-500">
             <tr>
@@ -473,7 +473,7 @@ export default function OpportunityPanel({
                 <th
                   key={`${index}-${title}`}
                   scope="col"
-                  className={`border-b border-slate-200 px-4 py-2 font-normal whitespace-nowrap ${index === 8 ? 'border-l border-l-slate-200' : ''} ${index === 12 ? 'sticky right-0 z-30 border-l bg-slate-50 shadow-[-3px_0_8px_-6px_rgba(15,23,42,0.22)]' : ''}`}
+                  className={`border-b border-slate-200 px-2.5 py-2 font-normal whitespace-nowrap ${index === 8 ? 'border-l border-l-slate-200' : ''} ${index === 12 ? 'sticky right-0 z-30 border-l bg-slate-50 shadow-[-3px_0_8px_-6px_rgba(15,23,42,0.22)]' : ''}`}
                 >
                   {title}
                 </th>

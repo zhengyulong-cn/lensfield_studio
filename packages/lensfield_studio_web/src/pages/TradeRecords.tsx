@@ -115,9 +115,9 @@ function Records({ account }: { account: Account }) {
   return (
     <section
       aria-label="交易记录列表"
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
     >
-      <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-3 sm:px-4">
+      <div className="flex max-h-[35dvh] shrink-0 flex-wrap items-center gap-3 overflow-y-auto overscroll-contain border-b border-slate-200 p-3 sm:px-4 [scrollbar-width:thin]">
         <TextField.Root
           aria-label="搜索合约代码或记录 ID"
           className="min-w-40 flex-1 sm:max-w-72"
@@ -322,7 +322,7 @@ function Records({ account }: { account: Account }) {
               </div>
             )}
           </div>
-          <footer className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-xs text-slate-500 tabular-nums">
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-200 px-4 py-2.5 text-xs text-slate-500 tabular-nums">
             <span>
               {rows.length === trades.length
                 ? `共 ${rows.length} 条记录`
@@ -428,13 +428,13 @@ function AccountViews({ account }: { account: Account }) {
       <Tabs.Content
         value="records"
         forceMount
-        className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden!"
+        className="flex min-h-0 min-w-0 flex-1 flex-col data-[state=inactive]:hidden!"
       >
         <Records account={account} />
       </Tabs.Content>
       <Tabs.Content
         value="analysis"
-        className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden!"
+        className="flex min-h-0 min-w-0 flex-1 flex-col data-[state=inactive]:hidden!"
       >
         <Suspense fallback={<Loading />}>
           <TradeAnalysis account={account} />
