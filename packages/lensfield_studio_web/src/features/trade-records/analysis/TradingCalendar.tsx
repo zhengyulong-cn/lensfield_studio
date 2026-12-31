@@ -8,7 +8,7 @@ import {
 } from '@radix-ui/react-icons'
 import { press } from '../FormDialog'
 import { money, profitColor } from './format'
-import { dailyReturn, summarizeDays, type TradingDay } from './statistics'
+import { dailyReturn, returnOnInitialCapital, summarizeDays, type TradingDay } from './statistics'
 import { calcTradeDay, shiftMonth, tradingWeeks } from './trade-day'
 
 function MonthPicker({ month, onSelect }: { month: string; onSelect: (month: string) => void }) {
@@ -228,13 +228,13 @@ export default function TradingCalendar({
         </span>
         {totals.missing > 0 && <span className="text-amber-700">{totals.missing} 笔待补盈亏</span>}
         <span className="w-full text-slate-400">
-          收益率 = 当日净盈亏 ÷ 账户初始资金
+          收益率 = 对应净盈亏 ÷ 账户初始资金 · 周汇总只包含本月日期
           {capital == null || Number(capital) <= 0 ? ' · 请先在账户管理中设置初始资金' : ''}
-          {totals.missing > 0 ? ' · 当日盈亏未填完整时不计算收益率' : ''}
+          {totals.missing > 0 ? ' · 盈亏未填完整时不计算对应收益率' : ''}
         </span>
       </div>
-      <div className="overflow-x-auto border-t border-slate-100 [scrollbar-width:thin]">
-        <div className="grid min-w-[550px] grid-cols-[repeat(5,minmax(0,1fr))_minmax(0,1.1fr)] gap-1.5 p-3 sm:p-4">
+      <div className="overflow-x-auto border-t border-slate-100 scrollbar-thin">
+        <div className="grid min-w-137.5 grid-cols-[repeat(5,minmax(0,1fr))_minmax(0,1.1fr)] gap-1.5 p-3 sm:p-4">
           {['周一', '周二', '周三', '周四', '周五', '周汇总'].map((day) => (
             <div key={day} className="pb-1 text-center text-xs font-medium text-slate-500">
               {day}
@@ -245,6 +245,7 @@ export default function TradingCalendar({
               week.flatMap((date) => (date && days.has(date) ? [days.get(date)!] : [])),
             )
             const total = summary.count > summary.missing ? summary.net : null
+            const rate = returnOnInitialCapital(summary.net, summary.missing, capital)
             return (
               <div className="contents" key={index}>
                 {week.map((date, i) =>
@@ -263,6 +264,9 @@ export default function TradingCalendar({
                 <div className="flex min-h-20 flex-col items-center justify-center gap-1 border-l border-slate-200 px-1 text-center">
                   <span className={`text-[13px] font-semibold wrap-anywhere ${profitColor(total)}`}>
                     {money(total, true)}
+                  </span>
+                  <span className={`text-[11px] tabular-nums ${profitColor(rate)}`}>
+                    {rate === null ? '—' : `${rate > 0 ? '+' : ''}${rate.toFixed(2)}%`}
                   </span>
                   <span className="text-[11px] text-slate-500">{summary.count} 笔交易</span>
                 </div>

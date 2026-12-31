@@ -19,10 +19,17 @@ const cents = (amount: number) => Math.round(amount * 100)
 
 /** Daily net is stored in cents; initial capital is in yuan. */
 export function dailyReturn(day: TradingDay | undefined, capital: number | null): number | null {
+  return returnOnInitialCapital(day?.net ?? 0, day?.missing ?? 0, capital)
+}
+
+export function returnOnInitialCapital(
+  net: number,
+  missing: number,
+  capital: number | null,
+): number | null {
   const initial = Number(capital)
-  if (capital === null || !Number.isFinite(initial) || initial <= 0 || (day && day.missing > 0))
-    return null
-  return (day?.net ?? 0) / initial
+  if (capital === null || !Number.isFinite(initial) || initial <= 0 || missing > 0) return null
+  return net / initial
 }
 
 export function analyzeTrades(trades: Trade[]) {

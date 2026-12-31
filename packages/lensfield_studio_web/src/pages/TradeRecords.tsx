@@ -137,7 +137,7 @@ function Records({ account }: { account: Account }) {
       aria-label="交易记录列表"
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
     >
-      <div className="flex max-h-[35dvh] shrink-0 flex-wrap items-center gap-3 overflow-y-auto overscroll-contain border-b border-slate-200 p-3 sm:px-4 [scrollbar-width:thin]">
+      <div className="flex max-h-[35dvh] shrink-0 flex-wrap items-center gap-3 overflow-y-auto overscroll-contain border-b border-slate-200 p-3 sm:px-4 scrollbar-thin">
         <TextField.Root
           aria-label="搜索合约代码或记录 ID"
           className="min-w-40 flex-1 sm:max-w-72"
@@ -329,7 +329,7 @@ function Records({ account }: { account: Account }) {
         <ErrorNotice error={query.error} retry={() => void query.refetch()} />
       ) : (
         <>
-          <div className="relative isolate min-h-0 flex-1 overflow-auto overscroll-contain [scrollbar-width:thin]">
+          <div className="relative isolate min-h-0 flex-1 overflow-auto overscroll-contain scrollbar-thin">
             <TradeTable
               rows={rows}
               selected={selected}

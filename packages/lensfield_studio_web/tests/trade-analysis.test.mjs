@@ -8,6 +8,7 @@ import {
 import {
   analyzeTrades,
   dailyReturn,
+  returnOnInitialCapital,
   summarizeDays,
 } from '../src/features/trade-records/analysis/statistics.ts'
 
@@ -19,6 +20,8 @@ test('日收益率以初始资金为分母，空交易日为零，盈亏缺失�
   assert.equal(dailyReturn(day, null), null)
   assert.equal(dailyReturn(day, 0), null)
   assert.equal(dailyReturn({ ...day, missing: 1 }, 1000000), null)
+  assert.equal(returnOnInitialCapital(350000, 0, 1000000), 0.35)
+  assert.equal(returnOnInitialCapital(350000, 1, 1000000), null)
 })
 
 test('平仓按北京时间划分，周五夜盘和周末归下周一，支持跨月和跨年', () => {
